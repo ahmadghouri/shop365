@@ -90,7 +90,8 @@ export function CancelDeliveryModal({ visible, orderLabel, busy, error, onClose,
                         <Pressable
                             onPress={onClose}
                             disabled={busy}
-                            className="h-9 w-9 items-center justify-center rounded-full bg-slate-100"
+                            accessibilityLabel="Close"
+                            className="h-11 w-11 items-center justify-center rounded-full bg-slate-100 active:opacity-70"
                         >
                             <X size={18} color="#334155" />
                         </Pressable>

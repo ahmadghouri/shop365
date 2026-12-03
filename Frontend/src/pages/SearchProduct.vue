@@ -85,13 +85,14 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from "vue";
+import { ref, computed } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import moment from "moment-timezone";
 import { productApi } from "@/api/modules/product.api";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 
-const searchQuery = ref("");
+// prefilled from the home hero search (?q=...)
+const searchQuery = ref(String(useRoute().query.q || ""));
 const route = useRouter();
 
 // TanStack Query - reactive search

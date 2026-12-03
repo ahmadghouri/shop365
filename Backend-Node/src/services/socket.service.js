@@ -4,7 +4,10 @@ const logger = require("../config/logger");
 const { verifyToken } = require("../utils/jwt");
 const Notification = require("../modules/notifications/notification.model");
 const User = require("../modules/users/user.model");
+const Rider = require("../modules/riders/rider.model");
 const { sendExpoPush, sendExpoPushBulk } = require("./expo-push.service");
+
+const PLATFORM_RIDERS_ROOM = "riders:platform";
 
 /** @type {Server} */
 let io;
@@ -70,6 +73,20 @@ function initSocket(httpServer) {
         logger.warn(`Socket rejected: invalid token (${err.message})`);
         return next(new Error("Invalid token"));
       }
+      // Rider app tokens carry `rid` (riders live in their own collection).
+      if (payload.rid) {
+        const rider = await Rider.findById(payload.rid)
+          .select("_id status deleted_at business_id")
+          .lean();
+        if (!rider || rider.status !== "active" || rider.deleted_at) {
+          logger.warn(`Socket rejected: rider ${payload.rid} not active`);
+          return next(new Error("Rider not active"));
+        }
+        socket.riderId = String(rider._id);
+        socket.riderIsPlatform = !rider.business_id;
+        return next();
+      }
+
       const rawUid = payload.id || payload._id || payload.sub;
       if (!rawUid) {
         logger.warn("Socket rejected: no id in JWT payload");
@@ -99,6 +116,13 @@ function initSocket(httpServer) {
   });
 
   io.on("connection", (socket) => {
+    if (socket.riderId) {
+      // Rider app: own room, plus the shared pool room for platform riders.
+      socket.join(`rider:${socket.riderId}`);
+      if (socket.riderIsPlatform) socket.join(PLATFORM_RIDERS_ROOM);
+      logger.info(`Socket connected: rider ${socket.riderId} [id=${socket.id}]`);
+      return;
+    }
     try {
       socket.join(`user:${socket.userId}`);
       logger.info(
@@ -240,4 +264,94 @@ function emitToUser(userId, event, payload) {
   io.to(`user:${String(userId)}`).emit(event, payload);
 }
 
-module.exports = { initSocket, notifyUser, notifyCustomers, emitToUser };
+/** Ids of the restaurant-admin accounts that run the given shop(s). */
+async function businessStaffIds(businessIds) {
+  const ids = [].concat(businessIds).filter(Boolean).map(String);
+  if (!ids.length) return [];
+  const staff = await User.find({
+    deleted_at: null,
+    role: "restaurant_admin",
+    business_id: { $in: ids },
+  })
+    .select("_id")
+    .lean();
+  return staff.map((u) => String(u._id));
+}
+
+/**
+ * Notify everyone who manages a shop (saved notification + live socket + push),
+ * e.g. when a new order comes in. Runs in the background; never throws.
+ */
+function notifyBusinessStaff(businessIds, payload) {
+  businessStaffIds(businessIds)
+    .then((ids) => ids.forEach((id) => notifyUser(id, payload)))
+    .catch((err) => logger.error(`notifyBusinessStaff failed: ${err.message}`));
+}
+
+/**
+ * Silent live event to a shop's staff (no saved notification), e.g. so their
+ * orders board refreshes when a rider changes an order's status.
+ */
+function emitToBusinessStaff(businessIds, event, payload) {
+  if (!io) return;
+  businessStaffIds(businessIds)
+    .then((ids) => ids.forEach((id) => emitToUser(id, event, payload)))
+    .catch((err) => logger.error(`emitToBusinessStaff failed: ${err.message}`));
+}
+
+/* ---------------- Rider app ---------------- */
+// Events the rider app listens for:
+//   rider_orders_changed — silent: reload the order list
+//   rider_alert          — something new for this rider (sound + banner)
+
+/** Silent "reload your orders" to one rider. */
+function refreshRider(riderId) {
+  if (!io || !riderId) return;
+  io.to(`rider:${String(riderId)}`).emit("rider_orders_changed", {});
+}
+
+/** Silent "the open pool changed" to every connected platform rider. */
+function refreshPlatformPool() {
+  if (!io) return;
+  io.to(PLATFORM_RIDERS_ROOM).emit("rider_orders_changed", {});
+}
+
+/** Alert one rider (live socket + push if the app is in the background). */
+function alertRider(riderId, payload) {
+  if (!riderId) return;
+  if (io) io.to(`rider:${String(riderId)}`).emit("rider_alert", payload);
+  Rider.findById(riderId)
+    .select("expo_push_token")
+    .lean()
+    .then((r) => sendExpoPush(r, { ...payload, type: "rider_alert" }))
+    .catch((err) => logger.warn(`alertRider push failed: ${err.message}`));
+}
+
+/** A new order is waiting in the pool: alert online platform riders. */
+function alertPlatformRiders(payload) {
+  if (io) io.to(PLATFORM_RIDERS_ROOM).emit("rider_alert", payload);
+  Rider.find({
+    business_id: null,
+    status: "active",
+    deleted_at: null,
+    is_online: { $ne: false },
+    expo_push_token: { $ne: null },
+  })
+    .select("expo_push_token")
+    .lean()
+    .then((rs) => sendExpoPushBulk(rs.map((r) => r.expo_push_token), { ...payload, type: "rider_alert" }))
+    .catch((err) => logger.warn(`alertPlatformRiders failed: ${err.message}`));
+}
+
+module.exports = {
+  initSocket,
+  notifyUser,
+  notifyCustomers,
+  emitToUser,
+  notifyBusinessStaff,
+  emitToBusinessStaff,
+  refreshRider,
+  refreshPlatformPool,
+  alertRider,
+  alertPlatformRiders,
+};

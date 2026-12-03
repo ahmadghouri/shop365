@@ -109,8 +109,6 @@
               <InfoRow :icon="Mail" label="Account Email" :value="account.email" />
               <InfoRow :icon="User" label="Account Role" :value="account.role" />
               <InfoRow :icon="MapPin" label="City / Area" :value="accountLocation" />
-              <InfoRow :icon="Star" label="Loyalty Points"
-                :value="account.points != null ? String(account.points) : '—'" />
               <InfoRow :icon="Calendar" label="Member Since" :value="formatDate(account.createdAt)" />
               <InfoRow v-if="account.latitude != null && account.longitude != null" :icon="MapPin" label="Coordinates"
                 :value="`${account.latitude}, ${account.longitude}`" />
@@ -257,26 +255,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import {
-  ArrowLeft,
-  User,
-  Phone,
-  CreditCard,
-  MapPin,
-  Bike,
-  Mail,
-  Calendar,
-  MessageSquare,
-  Check,
-  X,
-  RotateCcw,
-  ShieldCheck,
-  Star,
-  ListChecks,
-  CheckCircle2,
-  Circle,
-  Hash,
-} from "lucide-vue-next";
+import { ArrowLeft, User, Phone, CreditCard, MapPin, Bike, Mail, Calendar, MessageSquare, Check, X, RotateCcw, ShieldCheck, ListChecks, CheckCircle2, Circle, Hash } from "lucide-vue-next";
 
 const circ = 2 * Math.PI * 16; // circumference of the progress ring
 

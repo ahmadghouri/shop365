@@ -12,12 +12,8 @@ import RegisterPage from "../pages/RegisterPage.vue";
 import RegisterComplete from "../pages/RegisterComplete.vue";
 import Categories from "../pages/Categories.vue";
 import Cart from "../pages/Cart.vue";
-import OrderNow from "../pages/OrderNow.vue";
-import CategoryPage from "../pages/CategoryPage.vue";
 import ProductDetailsPage from "../pages/ProductDetailPage.vue";
 import UserLayout from "../layout/UserLayout.vue";
-import Services from "../pages/Services.vue";
-import Contact from "../pages/Contact.vue";
 
 // Admin Pages
 import AdminLayout from "../layout/AdminLayout.vue";
@@ -51,9 +47,6 @@ import InternshipApplications from "../pages/Admin/InternshipApplications.vue";
 import RiderApplications from "../pages/Admin/RiderApplications.vue";
 import RiderApplicationDetail from "../pages/Admin/RiderApplicationDetail.vue";
 import RiderCancellations from "../pages/Admin/RiderCancellations.vue";
-import EasyBuyPage from "../pages/EasyBuyPage.vue";
-import EasyBuyAdminDashboard from "../pages/RestaurantAdmin/EasyBuyAdminDashboard.vue";
-import StoreEasyBuyProduct from "../components/Vendor/StoreEasyBuyProduct.vue";
 import PosProducts from "../pages/Admin/PosProducts.vue";
 import Riders from "../pages/RestaurantAdmin/Riders.vue";
 
@@ -89,17 +82,17 @@ const routes = [
     },
   },
   {
-    path: "/userlogin",
+    path: "/login",
     name: "UserLogin",
     component: UserLogin,
   },
   {
-    path: "/forgotpassword",
+    path: "/forgot-password",
     name: "ForgotPassword",
     component: ForgotPassword,
   },
   {
-    path: "/compregister",
+    path: "/register/complete",
     name: "compRegister",
     component: RegisterComplete,
   },
@@ -107,44 +100,25 @@ const routes = [
   // User Routes
   {
     path: "/home",
-    name: "Home",
     component: UserLayout,
     meta: {
       requiresAuth: true,
     },
     children: [
       {
-        path: "categories",
+        path: "",
         name: "Categories",
         component: Categories,
-        // meta: {
-        //   requiresAuth: true,
-        // },
       },
       {
         path: "search",
         name: "Search",
         component: SearchProduct,
-        // meta: {
-        //   requiresAuth: true,
-        // },
       },
       {
-        path: "easybuy",
-        name: "EasyBuy",
-        component: EasyBuyPage,
-      },
-      {
-        path: "category/:id",
+        path: "shop/:id",
         name: "CategoryPage",
-        component: CategoryPage,
-        props: (route) => ({
-          id: route.params.id,
-          categoryTitle: route.query.title,
-        }),
-        // meta: {
-        //   requiresAuth: true,
-        // },
+        component: () => import("../pages/ShopPage.vue"),
       },
       {
         path: "product/:id",
@@ -157,9 +131,6 @@ const routes = [
         meta: {
           allowGuest: true, // Add this meta field
         },
-        // meta: {
-        //   requiresAuth: true,
-        // },
       },
       {
         path: "cart",
@@ -170,47 +141,61 @@ const routes = [
         },
       },
       {
-        path: "order",
-        name: "OrderNow",
-        component: OrderNow,
-        meta: {
-          requiresAuth: true,
-        },
+        path: "lists",
+        name: "Lists",
+        component: () => import("../pages/lists/MyLists.vue"),
+        meta: { requiresAuth: true },
       },
       {
-        path: "services",
-        name: "Services",
-        component: Services,
-        meta: {
-          requiresAuth: true,
-        },
-      },
-      {
-        path: "contact",
-        name: "Contact",
-        component: Contact,
-        meta: {
-          requiresAuth: true,
-        },
-      },
-      {
-        path: "orderconfirmation",
-        name: "Orderconfirmation",
-        component: OrderNow,
-        meta: {
-          requiresAuth: true,
-        },
+        path: "lists/:id",
+        name: "ListDetail",
+        component: () => import("../pages/lists/ListDetail.vue"),
+        meta: { requiresAuth: true },
       },
       {
         path: "profile",
         name: "UserProfile",
-        component: Profile,
-        meta: {
-          requiresAuth: true,
-        },
+        component: () => import("../pages/profile/ProfileHub.vue"),
+        meta: { requiresAuth: true },
       },
       {
-        path: "vieworders",
+        path: "profile/edit",
+        name: "ProfileEdit",
+        component: () => import("../pages/profile/EditProfile.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "profile/password",
+        name: "ProfilePassword",
+        component: () => import("../pages/profile/ChangePassword.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "profile/addresses",
+        name: "ProfileAddresses",
+        component: () => import("../pages/profile/Addresses.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "profile/security",
+        name: "ProfileSecurity",
+        component: () => import("../pages/profile/Security.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "profile/reviews",
+        name: "ProfileReviews",
+        component: () => import("../pages/profile/MyReviews.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "profile/notifications",
+        name: "ProfileNotifications",
+        component: () => import("../pages/profile/Notifications.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "orders",
         name: "ViewOrders",
         component: OrderHistory,
         meta: {
@@ -222,7 +207,7 @@ const routes = [
 
   // Admin Routes
   {
-    path: "/admin",
+    path: "/admin/login",
     name: "AdminLogin",
     component: Login,
   },
@@ -371,7 +356,7 @@ const routes = [
         },
       },
       {
-        path: "restaurantOrders",
+        path: "orders",
         name: "RestaurantOrders",
         component: RestaurantOrder,
         meta: {
@@ -379,7 +364,7 @@ const routes = [
         },
       },
       {
-        path: "restaurantAdminDashboard",
+        path: "menu",
         name: "RestaurantAdminDashboard",
         component: RestaurantAdminDashboard,
         meta: {
@@ -403,14 +388,6 @@ const routes = [
         },
       },
       {
-        path: "easybuyAdminDashboard",
-        name: "EasyBuyAdminDashboard",
-        component: EasyBuyAdminDashboard,
-        meta: {
-          requiresAdminAuth: true,
-        },
-      },
-      {
         path: "business-reviews",
         name: "Business-Reviews",
         component: BusinessReviews,
@@ -419,7 +396,7 @@ const routes = [
         },
       },
       {
-        path: "/business/:id/:name",
+        path: "businesses/:id/:name",
         name: "restaurant-products",
         component: SubProducts,
         meta: {
@@ -435,14 +412,6 @@ const routes = [
         },
       },
       {
-        path: "store-easybuy-product",
-        name: "Store-EasyBuy-Product",
-        component: StoreEasyBuyProduct,
-        meta: {
-          requiresAdminAuth: true,
-        },
-      },
-      {
         path: "profile",
         name: "AdminProfile",
         component: Profile,
@@ -451,6 +420,26 @@ const routes = [
         },
       },
     ],
+  },
+
+  // ---- Old URLs → new ones (keep bookmarks and old links working) ----
+  { path: "/userlogin", redirect: (to) => ({ path: "/login", query: to.query }) },
+  { path: "/forgotpassword", redirect: (to) => ({ path: "/forgot-password", query: to.query }) },
+  { path: "/compregister", redirect: (to) => ({ path: "/register/complete", query: to.query }) },
+  { path: "/home/categories", redirect: (to) => ({ path: "/home", query: to.query }) },
+  { path: "/home/category/:id", redirect: (to) => ({ path: `/home/shop/${to.params.id}`, query: to.query }) },
+  { path: "/home/order", redirect: "/home/cart" },
+  { path: "/home/checkout", redirect: "/home/cart" },
+  { path: "/home/order-confirmation", redirect: "/home/orders" },
+  { path: "/home/contact", redirect: "/home" },
+  { path: "/home/orderconfirmation", redirect: (to) => ({ path: "/home/order-confirmation", query: to.query }) },
+  { path: "/home/vieworders", redirect: (to) => ({ path: "/home/orders", query: to.query }) },
+  { path: "/admin", redirect: "/admin/login" },
+  { path: "/admin/restaurantOrders", redirect: "/admin/orders" },
+  { path: "/admin/restaurantAdminDashboard", redirect: "/admin/menu" },
+  {
+    path: "/business/:id/:name",
+    redirect: (to) => `/admin/businesses/${to.params.id}/${encodeURIComponent(to.params.name)}`,
   },
 ];
 
@@ -471,7 +460,8 @@ router.beforeEach((to, from, next) => {
     if (role.value !== "admin") return next({ name: "RestaurantOrders" });
   }
 
-  const publicRoutes = ["Categories", "CategoryPage", "ProductDetailsPage"];
+  // Browsing pages guests can open (the home hero search lands on "Search")
+  const publicRoutes = ["Categories", "CategoryPage", "ProductDetailsPage", "Search"];
   if (publicRoutes.includes(to.name)) {
     return next();
   }

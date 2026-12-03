@@ -14,7 +14,6 @@ export const productApi = {
   getBusinessProductsAdmin: (businessId, params) => http.get(ENDPOINTS.BUSINESS_PRODUCTS_ADMIN(businessId), { params }),
   getRandom: () => http.get(ENDPOINTS.RANDOM_PRODUCTS),
   getDiscounted: (businessId, params) => http.get(ENDPOINTS.BUSINESS_PRODUCTS_DISCOUNT(businessId), { params }),
-  getTypes: (businessId) => http.get(ENDPOINTS.BUSINESS_TYPES(businessId)),
   getFiltered: (businessId, params) => http.get(ENDPOINTS.PRODUCTS_FILTERED(businessId), { params }),
   deleteTodayProducts: (businessId) => http.delete(ENDPOINTS.DELETE_PRODUCTS(businessId)),
   updateGroceryBusinessId: (data) => http.post(ENDPOINTS.UPDATE_GROCERY_BUSINESS_ID, data),

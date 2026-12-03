@@ -3,6 +3,8 @@ import { ENDPOINTS } from "../endpoints";
 
 export const userApi = {
   update: (id, data) => http.put(ENDPOINTS.UPDATE_USER(id), data),
+  uploadAvatar: (id, formData) =>
+    http.put(ENDPOINTS.UPDATE_USER_AVATAR(id), formData, { headers: { "Content-Type": "multipart/form-data" } }),
   deleteCleanup: () => http.delete(ENDPOINTS.DELETE_USERS),
 
   // Admin

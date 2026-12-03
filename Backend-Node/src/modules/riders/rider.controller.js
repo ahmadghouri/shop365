@@ -9,7 +9,13 @@ const { OrderStatus } = require("../../common/enums");
 const { hashPassword, comparePassword } = require("../../utils/password");
 const { generateToken } = require("../../utils/jwt");
 const { uploadToCloudinary } = require("../../utils/cloudinary-upload");
-const { notifyUser, emitToUser } = require("../../services/socket.service");
+const {
+  notifyUser,
+  emitToUser,
+  emitToBusinessStaff,
+  refreshPlatformPool,
+  alertPlatformRiders,
+} = require("../../services/socket.service");
 const orderService = require("../orders/order.service");
 
 // Accepts +92XXXXXXXXXX / 03XXXXXXXXX and matches the stored formats.
@@ -36,31 +42,47 @@ async function passwordMatches(password, hash) {
   return false;
 }
 
-// Statuses in which a rider is busy delivering an order. A rider may carry only
-// one such order at a time.
-const IN_PROGRESS = [OrderStatus.PICKED_UP, OrderStatus.OUT_FOR_DELIVERY];
+// Order not yet collected from the shop.
+const BEFORE_PICKUP = [OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PREPARING];
 
-/** The rider's current in-progress order (other than `exceptId`), if any. */
+const RIDABLE = [...BEFORE_PICKUP, OrderStatus.PICKED_UP, OrderStatus.OUT_FOR_DELIVERY];
+
+/**
+ * The rider's current order (other than `exceptId`), if any — accepted and not
+ * yet picked up counts too. A rider carries one order at a time.
+ */
+// Live location throttle (per rider, in memory — fine for one server process).
+const LOCATION_MIN_INTERVAL_MS = 5000;
+const lastLocationAt = new Map();
+
 function findActiveDelivery(riderId, exceptId) {
-  const filter = { rider_id: riderId, status: { $in: IN_PROGRESS } };
+  const filter = { rider_id: riderId, status: { $in: RIDABLE } };
   if (exceptId) filter._id = { $ne: exceptId };
   return Order.findOne(filter).select("_id");
 }
 
-const RIDABLE = [
-  OrderStatus.PENDING,
-  OrderStatus.CONFIRMED,
-  OrderStatus.PREPARING,
-  OrderStatus.PICKED_UP,
-  OrderStatus.OUT_FOR_DELIVERY,
-];
-// A rider can't cancel the customer's order — they request a cancellation
-// with a reason instead (see riderCancelDelivery).
+// Rider steps, in order:
+//   accepted → arrived_at_shop → picked_up → out_for_delivery → delivered
+// The first two only move `rider_stage` (the shop still owns the order
+// status); the rest move the order status. A rider can't cancel the
+// customer's order — they drop the delivery with a reason (riderCancelDelivery).
+const STAGE_STEPS = { accepted: "accepted", arrived_at_shop: "at_shop" };
 const RIDER_STATUSES = [
+  "accepted",
+  "arrived_at_shop",
   OrderStatus.PICKED_UP,
   OrderStatus.OUT_FOR_DELIVERY,
   OrderStatus.DELIVERED,
 ];
+// Which status an order must be in before a rider may take each step.
+// Stops jumps like cancelled → delivered or delivered → picked_up.
+const RIDER_FROM = {
+  accepted: BEFORE_PICKUP,
+  arrived_at_shop: BEFORE_PICKUP,
+  [OrderStatus.PICKED_UP]: BEFORE_PICKUP,
+  [OrderStatus.OUT_FOR_DELIVERY]: [OrderStatus.PICKED_UP],
+  [OrderStatus.DELIVERED]: [OrderStatus.PICKED_UP, OrderStatus.OUT_FOR_DELIVERY],
+};
 
 class RiderController {
   // ---- Rider/driver app auth ----
@@ -381,8 +403,9 @@ class RiderController {
       const offsetMin = -startOfToday.getTimezoneOffset();
       const tz = `${offsetMin >= 0 ? "+" : "-"}${String(Math.floor(Math.abs(offsetMin) / 60)).padStart(2, "0")}:${String(Math.abs(offsetMin) % 60).padStart(2, "0")}`;
 
-      const fee = { $ifNull: ["$delivery_fee", 0] };
-      const cash = { $ifNull: ["$total_price", 0] };
+      // Recorded amounts first; older orders fall back to the order fields.
+      const fee = { $ifNull: ["$rider_earning", { $ifNull: ["$delivery_fee", 0] }] };
+      const cash = { $ifNull: ["$cash_collected", { $ifNull: ["$total_price", 0] }] };
       const since = (d) => ({ $gte: ["$delivered_at", d] });
       const sumIf = (cond, value) => ({ $sum: { $cond: [cond, value, 0] } });
 
@@ -426,7 +449,7 @@ class RiderController {
             recent: [
               { $sort: { delivered_at: -1 } },
               { $limit: 20 },
-              { $project: { delivered_at: 1, delivery_fee: 1, total_price: 1 } },
+              { $project: { delivered_at: 1, delivery_fee: 1, total_price: 1, rider_earning: 1 } },
             ],
           },
         },
@@ -472,7 +495,7 @@ class RiderController {
           recent: (agg?.recent || []).map((o) => ({
             order_id: o._id,
             delivered_at: o.delivered_at,
-            amount: o.delivery_fee || 0,
+            amount: o.rider_earning ?? o.delivery_fee ?? 0,
             order_total: o.total_price || 0,
             business_name: bizByOrder[o._id.toString()] || "",
           })),
@@ -516,7 +539,7 @@ class RiderController {
             $group: {
               _id: null,
               total_count: { $sum: 1 },
-              total_earnings: { $sum: { $ifNull: ["$delivery_fee", 0] } },
+              total_earnings: { $sum: { $ifNull: ["$rider_earning", { $ifNull: ["$delivery_fee", 0] }] } },
               today_count: {
                 $sum: { $cond: [{ $gte: ["$delivered_at", startOfToday] }, 1, 0] },
               },
@@ -524,7 +547,7 @@ class RiderController {
                 $sum: {
                   $cond: [
                     { $gte: ["$delivered_at", startOfToday] },
-                    { $ifNull: ["$delivery_fee", 0] },
+                    { $ifNull: ["$rider_earning", { $ifNull: ["$delivery_fee", 0] }] },
                     0,
                   ],
                 },
@@ -536,7 +559,7 @@ class RiderController {
 
       const items = await OrderItem.find({ order_id: { $in: orders.map((o) => o._id) } }).populate({
         path: "product_id",
-        select: "title image_url business_id",
+        select: "title image business_id",
         populate: { path: "business_id", select: "name" },
       });
       const itemsByOrder = {};
@@ -569,6 +592,8 @@ class RiderController {
             image_url: i.product_id?.image_url || "",
             quantity: i.quantity,
             price: i.price,
+            variant: i.variant?.name || null,
+            extras: (i.extras || []).map((e) => e.name),
           })),
         };
       });
@@ -600,9 +625,9 @@ class RiderController {
       if (businessId) {
         // Restaurant rider: only the orders their restaurant assigned to them.
         orderFilter = { rider_id: riderId, status: { $in: RIDABLE } };
-      } else if (await findActiveDelivery(riderId)) {
-        // Platform rider already on a delivery: one order at a time, so no
-        // pool — only their own orders.
+      } else if (req.rider.is_online === false || (await findActiveDelivery(riderId))) {
+        // Platform rider who is offline, or already on a delivery (one order at
+        // a time): no pool — only their own orders.
         orderFilter = { rider_id: riderId, status: { $in: RIDABLE } };
       } else {
         // Platform rider: orders already assigned to them, plus the open pool —
@@ -627,7 +652,7 @@ class RiderController {
         order_id: { $in: orders.map((o) => o._id) },
       }).populate({
         path: "product_id",
-        select: "title price image_url business_id",
+        select: "title price image business_id",
         // Pickup point for the delivery map
         populate: { path: "business_id", select: "name location" },
       });
@@ -640,42 +665,74 @@ class RiderController {
 
       const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+      // Shop phone for the "call shop" button: the shop's staff account.
+      const shopIds = [
+        ...new Set(allItems.map((i) => i.product_id?.business_id?._id?.toString()).filter(Boolean)),
+      ];
+      const staff = shopIds.length
+        ? await User.find({
+            deleted_at: null,
+            role: UserRole.RESTAURANT_ADMIN,
+            business_id: { $in: shopIds },
+            phone_no: { $nin: [null, ""] },
+          })
+            .select("business_id phone_no")
+            .lean()
+        : [];
+      const shopPhone = {};
+      for (const s of staff) shopPhone[String(s.business_id)] ??= s.phone_no;
+
       const serialized = orders.map((o) => {
         const u = o.user_id || {};
         const items = itemsByOrder[o._id.toString()] || [];
         const biz = items.find((i) => i.product_id?.business_id)?.product_id?.business_id || null;
         const a = o.address_id && typeof o.address_id === "object" ? o.address_id : null;
+        const mine = !!o.rider_id && String(o.rider_id) === String(riderId);
+        // Pool orders: the rider sees only the area and a rough point (~1 km)
+        // until they accept — no customer name, phone or exact address.
+        const rough = (v) => (num(v) == null ? null : Math.round(v * 100) / 100);
+        const lat = num(a?.latitude) ?? num(u.latitude);
+        const lng = num(a?.longitude) ?? num(u.longitude);
 
         return {
           _id: o._id,
           total_price: o.total_price,
           delivery_fee: o.delivery_fee || 0,
           status: o.status,
+          // accepted / at_shop before pickup, else null
+          rider_stage: o.rider_stage || null,
+          // true = this rider's order; false = waiting in the open pool
+          mine,
           createdAt: o.createdAt,
           status_history: o.status_history,
-          user: {
-            _id: u._id,
-            name: u.name,
-            phone_no: u.phone_no,
-            address: u.address,
-          },
+          user: mine
+            ? { _id: u._id, name: u.name, phone_no: u.phone_no, address: u.address }
+            : { _id: null, name: "Customer", phone_no: "", address: "" },
           // Where to collect the order (the business)
           pickup: biz
             ? {
                 name: biz.name || "",
+                phone_no: shopPhone[String(biz._id)] || "",
                 latitude: num(biz.location?.latitude),
                 longitude: num(biz.location?.longitude),
               }
             : null,
           // Where to deliver: checkout address, else the customer's saved location
-          dropoff: {
-            label: a?.label || "",
-            address: a
-              ? [a.address, a.area, a.city].filter(Boolean).join(", ")
-              : u.address || "",
-            latitude: num(a?.latitude) ?? num(u.latitude),
-            longitude: num(a?.longitude) ?? num(u.longitude),
-          },
+          dropoff: mine
+            ? {
+                label: a?.label || "",
+                address: a
+                  ? [a.address, a.area, a.city].filter(Boolean).join(", ")
+                  : u.address || "",
+                latitude: lat,
+                longitude: lng,
+              }
+            : {
+                label: "",
+                address: a ? [a.area, a.city].filter(Boolean).join(", ") || "Customer area" : "Customer area",
+                latitude: rough(lat),
+                longitude: rough(lng),
+              },
           items: items.map((i) => ({
             product_id: i.product_id
               ? {
@@ -687,6 +744,8 @@ class RiderController {
               : null,
             quantity: i.quantity,
             price: i.price,
+            variant: i.variant?.name || null,
+            extras: (i.extras || []).map((e) => e.name),
           })),
         };
       });
@@ -713,12 +772,42 @@ class RiderController {
       if (String(order.rider_id || "") !== String(req.rider._id)) {
         return res.status(403).json({ message: "This order is not assigned to you" });
       }
-      if (!IN_PROGRESS.includes(order.status)) {
+      if (!RIDABLE.includes(order.status)) {
         return res.status(400).json({ message: "Only an ongoing delivery can be cancelled" });
       }
 
       const isPlatform = !req.rider.business_id;
       const at = new Date();
+      const shortId = order._id.toString().slice(-6).toUpperCase();
+      const beforePickup = BEFORE_PICKUP.includes(order.status);
+
+      // Platform rider dropping before pickup: nothing has left the shop, so the
+      // order simply goes back to the pool for another platform rider.
+      if (isPlatform && beforePickup) {
+        order.rider_cancel = {
+          rider_id: req.rider._id,
+          rider_name: req.rider.name,
+          rider_kind: "platform",
+          reason: reason.slice(0, 300),
+          at,
+          status: "resolved",
+          resolution: "platform",
+        };
+        order.rider_id = null;
+        order.rider_stage = null;
+        await order.save();
+        const biz = await OrderItem.findOne({ order_id: order._id })
+          .populate({ path: "product_id", select: "business_id", populate: { path: "business_id", select: "name" } })
+          .lean();
+        alertPlatformRiders({
+          title: "New delivery request 🛵",
+          body: `${biz?.product_id?.business_id?.name ? `${biz.product_id.business_id.name} · ` : ""}Order #${shortId}`,
+          reference_id: order._id,
+          reference_type: "order",
+        });
+        return res.json({ message: "Delivery cancelled. The order went back to other riders.", data: { order_id: order._id } });
+      }
+
       order.rider_cancel = {
         rider_id: req.rider._id,
         rider_name: req.rider.name,
@@ -729,14 +818,17 @@ class RiderController {
         resolution: "",
       };
       order.rider_id = null;
+      order.rider_stage = null;
       // Back to the restaurant; keep it out of the platform pool until it decides.
       order.delivery_mode = "restaurant";
-      order.status = OrderStatus.PREPARING;
-      order.estimated_delivery_at = orderService.estimateDeliveryAt(OrderStatus.PREPARING, at);
-      order.status_history.push({ status: OrderStatus.PREPARING, at });
+      if (!beforePickup) {
+        // Already picked up: the shop takes it back as "preparing" so it can
+        // assign someone (before pickup the status is left as it is).
+        order.status = OrderStatus.PREPARING;
+        order.estimated_delivery_at = orderService.estimateDeliveryAt(OrderStatus.PREPARING, at);
+        order.status_history.push({ status: OrderStatus.PREPARING, at });
+      }
       await order.save();
-
-      const shortId = order._id.toString().slice(-6).toUpperCase();
 
       // Who must decide: the business's admins, plus platform admins for a
       // platform rider.
@@ -790,17 +882,22 @@ class RiderController {
           });
       }
 
-      const order = await Order.findById(req.params.id);
-      if (!order) return res.status(404).json({ message: "Order not found" });
+      const current = await Order.findById(req.params.id);
+      if (!current) return res.status(404).json({ message: "Order not found" });
+      if (!RIDER_FROM[status].includes(current.status)) {
+        return res.status(409).json({
+          message: `This order is ${current.status.replace(/_/g, " ")} and can't be marked ${status.replace(/_/g, " ")}`,
+        });
+      }
 
-      const items = await OrderItem.find({ order_id: order._id }).populate({
+      const items = await OrderItem.find({ order_id: current._id }).populate({
         path: "product_id",
         select: "business_id",
       });
 
       if (req.rider.business_id) {
         // Restaurant rider: may act only on orders assigned to them.
-        if (String(order.rider_id || "") !== String(req.rider._id)) {
+        if (String(current.rider_id || "") !== String(req.rider._id)) {
           return res
             .status(403)
             .json({ message: "This order is not assigned to you" });
@@ -822,39 +919,100 @@ class RiderController {
         // Platform rider: may act only on an unassigned order (claiming it) or
         // one already assigned to them.
         const assignedToSomeoneElse =
-          order.rider_id && String(order.rider_id) !== String(req.rider._id);
+          current.rider_id && String(current.rider_id) !== String(req.rider._id);
         if (assignedToSomeoneElse) {
           return res
             .status(403)
             .json({ message: "This order is already assigned to another rider" });
         }
         // Unassigned orders the restaurant keeps for its own riders are off-limits.
-        if (!order.rider_id && order.delivery_mode === "restaurant") {
+        if (!current.rider_id && current.delivery_mode === "restaurant") {
           return res
             .status(403)
             .json({ message: "This order is delivered by the restaurant's own riders" });
         }
       }
 
-      // Claiming a new order: only if the rider isn't already delivering one.
-      if (!order.rider_id && (await findActiveDelivery(req.rider._id, order._id))) {
+      const claiming = !current.rider_id;
+      if (status === "arrived_at_shop" && claiming) {
+        return res.status(409).json({ message: "Accept the order first" });
+      }
+      if (status === "accepted" && !claiming) {
+        // Already this rider's (e.g. double tap) — nothing to do.
+        return res.json({ message: "Order already accepted", data: current.toJSON() });
+      }
+      if (claiming && req.rider.is_online === false) {
+        return res.status(409).json({ message: "Go online to accept new orders" });
+      }
+      // Claiming a new order: only if the rider isn't already on one.
+      if (claiming && (await findActiveDelivery(req.rider._id, current._id))) {
         return res.status(409).json({
           message: "Finish your current delivery before accepting a new order",
         });
       }
 
-      if (!order.rider_id) order.rider_id = req.rider._id;
+      // One atomic write: it only lands if the order is still in an allowed
+      // status and still unassigned (claim) / still this rider's. Two riders
+      // tapping Accept together → exactly one wins, the other gets a 409.
       const changedAt = new Date();
-      order.status = status;
-      order.estimated_delivery_at = orderService.estimateDeliveryAt(
-        status,
-        changedAt,
+      const stage = STAGE_STEPS[status];
+      let update;
+      if (stage) {
+        update = {
+          $set: {
+            rider_id: req.rider._id,
+            rider_stage: stage,
+            ...(status === "accepted" ? { rider_accepted_at: changedAt } : {}),
+          },
+        };
+      } else {
+        const set = {
+          rider_id: req.rider._id,
+          status,
+          rider_stage: null,
+          estimated_delivery_at: orderService.estimateDeliveryAt(status, changedAt),
+        };
+        if (claiming) set.rider_accepted_at = changedAt;
+        if (status === "delivered") {
+          set.delivered_at = changedAt;
+          // Cash on delivery: the rider collected the order total.
+          set.cash_collected = current.total_price;
+          // Earning is fixed now — the delivery fee charged on this order.
+          set.rider_earning = current.delivery_fee || 0;
+        }
+        update = { $set: set, $push: { status_history: { status, at: changedAt } } };
+      }
+      const order = await Order.findOneAndUpdate(
+        {
+          _id: current._id,
+          status: { $in: RIDER_FROM[status] },
+          rider_id: claiming ? null : req.rider._id,
+        },
+        update,
+        { new: true },
       );
-      if (status === "delivered") order.delivered_at = changedAt;
-      order.status_history.push({ status, at: changedAt });
-      await order.save();
+      if (!order) {
+        return res.status(409).json({
+          message: claiming
+            ? "Another rider just took this order"
+            : "This order changed in the meantime. Please refresh.",
+        });
+      }
+
+      // Keep the shop's orders board in sync with the rider's progress.
+      emitToBusinessStaff(
+        items.map((i) => i.product_id?.business_id?.toString()).filter(Boolean),
+        "order_updated",
+        { order_id: String(order._id), status: order.status, rider_stage: order.rider_stage },
+      );
+      // The order left the open pool → other platform riders' lists refresh.
+      if (claiming) refreshPlatformPool();
 
       const messages = {
+        accepted: {
+          title: "Rider on the way to the shop 🛵",
+          body: `${req.rider.name} accepted your order and is heading to pick it up.`,
+        },
         picked_up: {
           title: "Picked Up by Rider 🛵",
           body: "Your order has been picked up by the rider.",
@@ -900,6 +1058,37 @@ class RiderController {
     }
   }
 
+  // Rider goes on / off duty. Offline riders keep their current order but get
+  // no new ones (no pool, and the shop can't assign them).
+  async riderSetOnline(req, res, next) {
+    try {
+      if (typeof req.body.online !== "boolean") {
+        return res.status(422).json({ message: "`online` must be true or false" });
+      }
+      req.rider.is_online = req.body.online;
+      await req.rider.save();
+      res.json({ message: req.body.online ? "You're online" : "You're offline", data: { is_online: req.rider.is_online } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Rider app registers its Expo push token (new-order alerts in background).
+  // An empty token clears it (e.g. on logout).
+  async riderSetPushToken(req, res, next) {
+    try {
+      const token = String(req.body.token || "").trim();
+      if (token && !/^Expo(nent)?PushToken\[.+\]$/.test(token)) {
+        return res.status(422).json({ message: "Invalid push token" });
+      }
+      req.rider.expo_push_token = token || null;
+      await req.rider.save();
+      res.json({ message: "Push token saved" });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   // Rider pushes its live GPS position. We store it on the rider and, for each
   // of the rider's in-flight orders, push it to that order's customer so their
   // tracking screen moves in real time.
@@ -907,15 +1096,34 @@ class RiderController {
     try {
       const latitude = Number(req.body.latitude);
       const longitude = Number(req.body.longitude);
-      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      if (
+        !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+        Math.abs(latitude) > 90 || Math.abs(longitude) > 180 ||
+        (latitude === 0 && longitude === 0)
+      ) {
         return res
           .status(422)
           .json({ message: "Valid latitude and longitude are required" });
       }
 
+      // Throttle: at most one stored/broadcast point per rider every few
+      // seconds, however often the phone sends them.
       const now = new Date();
+      const riderKey = String(req.rider._id);
+      const last = lastLocationAt.get(riderKey) || 0;
+      if (now - last < LOCATION_MIN_INTERVAL_MS) {
+        return res.json({ message: "Location received", throttled: true, data: { latitude, longitude } });
+      }
+      lastLocationAt.set(riderKey, now.getTime());
+
       req.rider.location = { latitude, longitude, updated_at: now };
       await req.rider.save();
+
+      // The rider is reporting again — clear any "rider went silent" flag.
+      await Order.updateMany(
+        { rider_id: req.rider._id, rider_silent_at: { $ne: null } },
+        { $set: { rider_silent_at: null } },
+      );
 
       // Only orders the rider has STARTED delivering (tapped "Start Delivery")
       // are tracked live by the customer.

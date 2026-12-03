@@ -14,7 +14,6 @@ const productSchema = new mongoose.Schema({
   sizes: [{ name: { type: String }, price: { type: Number } }],
   extras: [{ name: { type: String }, price: { type: Number } }],
   prescription_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Perscription' },
-  easy_buy_id: { type: mongoose.Schema.Types.ObjectId, ref: 'EasyBuy' },
   deleted_at: { type: Date },
 }, { timestamps: true });
 

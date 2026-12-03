@@ -324,7 +324,7 @@
             </div>
 
             <!-- With a rider: who has it -->
-            <div v-if="selectedOrder.rider && ['picked_up', 'out_for_delivery', 'delivered'].includes(selectedOrder.status)"
+            <div v-if="selectedOrder.rider && ['preparing', 'picked_up', 'out_for_delivery', 'delivered'].includes(selectedOrder.status)"
               class="mt-4 flex items-center gap-3 rounded-lg border bg-background p-3">
               <Avatar class="h-10 w-10">
                 <AvatarFallback>{{ (selectedOrder.rider.name || 'R').charAt(0).toUpperCase() }}</AvatarFallback>
@@ -374,10 +374,16 @@
             <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Items</h3>
             <div v-if="selectedOrder.items?.length" class="rounded-xl border divide-y">
               <div v-for="item in selectedOrder.items" :key="item.id" class="flex items-center gap-3 p-3">
-                <img :src="selectedOrder.perscription?.full_image_url || item.product?.image_url" alt=""
-                  class="h-12 w-12 shrink-0 rounded-md border object-cover" />
+                <img v-if="itemImage(item) && !brokenImages[item.id]" :src="itemImage(item)" alt=""
+                  class="h-12 w-12 shrink-0 rounded-md border object-cover" @error="brokenImages[item.id] = true" />
+                <div v-else class="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border bg-muted">
+                  <Package class="h-5 w-5 text-muted-foreground" />
+                </div>
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-sm font-medium">{{ item.product?.title }}</p>
+                  <p v-if="item.variant?.name || item.extras?.length" class="truncate text-xs font-medium text-amber-700">
+                    {{ [item.variant?.name, ...(item.extras || []).map((e) => `+ ${e.name}`)].filter(Boolean).join(" · ") }}
+                  </p>
                   <p class="text-xs text-muted-foreground">{{ item.quantity }} × {{ formatCurrency(item.price) }}</p>
                 </div>
                 <span class="text-sm font-semibold">{{ formatCurrency(item.price * item.quantity) }}</span>
@@ -442,7 +448,8 @@
 <script setup>
 import { orderApi } from "@/api/modules/order.api";
 import { riderApi } from "@/api/modules/rider.api";
-import { ref, onMounted, computed, watch } from "vue";
+import { listProductImage } from "@/api/modules/monthly-list.api";
+import { ref, reactive, onMounted, computed, watch } from "vue";
 import { useOrderStore } from "../../store/orderStore";
 import { toast } from "vue3-toastify";
 import { storeToRefs } from "pinia";
@@ -451,7 +458,7 @@ import PageHeader from "@/components/dashboard/PageHeader.vue";
 import EmptyState from "@/components/dashboard/EmptyState.vue";
 import OrderStatusBadge from "@/components/dashboard/StatusBadge.vue";
 import StatCard from "@/components/dashboard/StatCard.vue";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -463,7 +470,6 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription,
   AlertDialogFooter, AlertDialogAction, AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -484,6 +490,9 @@ const loading = ref(true);
 const error = ref(null);
 const isModalOpen = ref(false);
 const selectedOrder = ref(null);
+// Item thumbnail in the order popup (prescription photo for pharmacy orders).
+const itemImage = (item) => selectedOrder.value?.perscription?.full_image_url || listProductImage(item.product);
+const brokenImages = reactive({});
 const selectedStatus = ref("active");
 const riders = ref([]);
 const assignRiderId = ref("");
@@ -554,18 +563,6 @@ const stepState = (stepValue) => {
   if (idx === current) return "current";
   return "upcoming";
 };
-
-// Next step in the flow after the current status (null once delivered).
-const nextStep = computed(() => {
-  const current = stepIndex(selectedOrder.value?.status);
-  if (current < 0 || current >= flowSteps.length - 1) return null;
-  return flowSteps[current + 1];
-});
-
-const nextStepLabel = computed(() => {
-  const current = stepIndex(selectedOrder.value?.status);
-  return current >= 0 ? flowSteps[current]?.action || "Advance" : "Advance";
-});
 
 // Can cancel until the rider has picked it up.
 const canCancel = computed(() =>
@@ -896,11 +893,6 @@ const openModal = async (order) => {
   }
 };
 
-const closeModal = () => {
-  isModalOpen.value = false;
-  selectedOrder.value = null;
-};
-
 const loadRiders = async () => {
   try {
     const res = await riderApi.getRiders();
@@ -909,10 +901,6 @@ const loadRiders = async () => {
     riders.value = [];
   }
 };
-
-const canAssignRider = computed(() => {
-  return ["preparing", "picked_up", "out_for_delivery"].includes(selectedOrder.value?.status);
-});
 
 const assignOrderRider = async () => {
   if (!assignRiderId.value) return;
@@ -930,7 +918,7 @@ const assignOrderRider = async () => {
       o.id === selectedOrder.value.id ? { ...o, ...selectedOrder.value } : o
     );
     resolveRiderCancel(selectedOrder.value.id, "reassigned");
-    toast.success(`Rider assigned — order ${selectedOrder.value.status === 'picked_up' ? 'picked up' : 'updated'}`);
+    toast.success("Rider assigned — they'll come to pick up the order");
   } catch (err) {
     toast.error(err.response?.data?.message || "Failed to assign rider");
   } finally {

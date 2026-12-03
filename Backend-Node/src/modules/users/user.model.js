@@ -19,7 +19,6 @@ const userSchema = new mongoose.Schema(
     city: { type: String, trim: true },
     latitude: { type: Number },
     longitude: { type: Number },
-    points: { type: Number, default: 0 },
     expo_push_token: { type: String, default: null, index: true },
     push_platform: { type: String, enum: ['android', 'ios', null], default: null },
     email_verified_at: { type: Date },

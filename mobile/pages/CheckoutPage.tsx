@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronLeft, Upload } from 'lucide-react-native';
@@ -45,6 +45,12 @@ export function CheckoutPage({ onBack, onSuccess, excludeVendorIds = [] }: Check
     const [selectedAddressId, setSelectedAddressId] = useState<string>(
         addresses.find((a) => a.is_active)?._id || addresses[0]?._id || ''
     );
+    // Addresses load after the first render, so pick one once they arrive
+    // (the default/active one, else the first) if nothing is selected yet.
+    useEffect(() => {
+        if (!addresses.length || selectedAddressId) return;
+        setSelectedAddressId(addresses.find((a) => a.is_active)?._id || addresses[0]._id);
+    }, [addresses, selectedAddressId]);
     const [screenshotUri, setScreenshotUri] = useState('');
     const [placing, setPlacing] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);

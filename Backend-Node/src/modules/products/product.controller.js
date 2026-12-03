@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { withProductFilters, pageParams, pageMeta, cleanTypes } = require('../../utils/product-pages');
 const Product = require('./product.model');
 const Business = require('../businesses/business.model');
 const Category = require('../categories/category.model');
@@ -91,7 +92,7 @@ async function show(req, res, next) {
       deleted_at: null,
       is_active: true,
       status: true,
-    }).populate('business_id', 'name image status');
+    }).populate('business_id', 'name image status delivery_fee minimum_order');
     if (!product) return res.status(404).json({ message: 'Product not found' });
     successResponse(res, product, 'Product details');
   } catch (error) { next(error); }
@@ -208,6 +209,26 @@ async function randomProductsByBusiness(req, res, next) {
       { $sample: { size: 100 } },
       { $group: { _id: '$business_id', products: { $push: '$$ROOT' } } },
       { $project: { _id: 1, products: { $slice: ['$products', 3] } } },
+      // Shop name with each group, so cards show the real shop (not a fallback).
+      { $lookup: { from: 'businesses', localField: '_id', foreignField: '_id', as: 'business' } },
+      { $addFields: { business: { $arrayElemAt: ['$business', 0] } } },
+      {
+        $addFields: {
+          business: { _id: '$business._id', name: '$business.name' },
+          products: {
+            $map: {
+              input: '$products',
+              as: 'p',
+              in: {
+                $mergeObjects: [
+                  '$$p',
+                  { business_id: { _id: '$$p.business_id', name: { $ifNull: ['$business.name', ''] } } },
+                ],
+              },
+            },
+          },
+        },
+      },
     ]);
     successResponse(res, products, 'Three random products from each business');
   } catch (error) { next(error); }
@@ -414,31 +435,19 @@ async function categoryProducts(req, res, next) {
       type: { $ne: 'easy_buy' },
     };
 
-    const rawTypes = await Product.distinct('type', baseFilter);
-    const types = [...new Set(
-      rawTypes
-        .map((type) => String(type || '').trim())
-        .filter((type) => type && type.toLowerCase() !== 'all')
-    )].sort((first, second) => first.localeCompare(second));
+    const types = cleanTypes(await Product.distinct('type', baseFilter));
+    const productFilter = withProductFilters(baseFilter, req.query);
 
-    const productFilter = { ...baseFilter };
-    const selectedType = String(req.query.type || '').trim();
-    if (selectedType && selectedType.toLowerCase() !== 'all') {
-      productFilter.type = selectedType;
-    }
-
-    const search = String(req.query.search || '').trim();
-    if (search) {
-      const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      productFilter.$or = [
-        { title: { $regex: escapedSearch, $options: 'i' } },
-        { type: { $regex: escapedSearch, $options: 'i' } },
-      ];
-    }
-
-    const productDocs = await Product.find(productFilter)
+    // ?page= → one page (20 by default); no page → everything (older clients).
+    const paging = pageParams(req.query);
+    let query = Product.find(productFilter)
       .populate('business_id', 'name image status')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1, _id: -1 });
+    if (paging) query = query.skip(paging.skip).limit(paging.perPage);
+    const [productDocs, total] = await Promise.all([
+      query,
+      paging ? Product.countDocuments(productFilter) : null,
+    ]);
 
     const products = productDocs.map((product) => {
       const item = product.toJSON();
@@ -453,7 +462,7 @@ async function categoryProducts(req, res, next) {
 
     successResponse(
       res,
-      { types, products },
+      { types, products, ...(paging ? { pagination: pageMeta(paging, total) } : {}) },
       'Category products retrieved successfully'
     );
   } catch (error) { next(error); }

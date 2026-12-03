@@ -1,11 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, ChevronLeft, Plus, Search, X } from 'lucide-react-native';
+import { Plus, Search, Trash2, X } from 'lucide-react-native';
 import { AppBackground } from '@/components/AppBackground';
+import { PageHeader } from '@/components/reusable/PageHeader';
+import { GlassCard } from '@/components/reusable/GlassCard';
+import { GradientPill } from '@/components/reusable/GradientPill';
 import { API_BASE_URL } from '@/api/client';
 import { useCategoryProducts, useCategories } from '@/api/home/useHomeQueries';
-import { useAddMonthlyGroceryItem } from '@/api/monthly-grocery/useMonthlyGroceryQueries';
+import {
+    useAddMonthlyGroceryItem,
+    useMonthlyGroceryCard,
+    useRemoveMonthlyGroceryItem,
+} from '@/api/monthly-grocery/useMonthlyGroceryQueries';
 
 type AddProductToListPageProps = {
     cardId: string;
@@ -26,6 +33,19 @@ export function AddProductToListPage({ cardId, onBack }: AddProductToListPagePro
     const [addingId, setAddingId] = useState('');
     const [sizeProduct, setSizeProduct] = useState<any>(null);
     const addItem = useAddMonthlyGroceryItem();
+    const removeItem = useRemoveMonthlyGroceryItem();
+    const { data: card } = useMonthlyGroceryCard(cardId);
+
+    // product id → the list's item ids for it (one per size added)
+    const itemsByProduct = useMemo(() => {
+        const map = new Map<string, string[]>();
+        for (const item of card?.items || []) {
+            const pid = item.product_id?._id;
+            if (!pid) continue;
+            map.set(pid, [...(map.get(pid) || []), item._id]);
+        }
+        return map;
+    }, [card]);
 
     const { data: categories } = useCategories();
     const groceryCategoryId = (categories || []).find(
@@ -54,9 +74,21 @@ export function AddProductToListPage({ cardId, onBack }: AddProductToListPagePro
         try {
             setAddingId(productId);
             await addItem.mutateAsync({ cardId, productId, quantity: 1, variant });
-            Alert.alert('Added!', `${product.title}${variant ? ` (${variant.name})` : ''} added to your list.`);
         } catch (error: any) {
             Alert.alert('Could not add', error?.response?.data?.message || 'Please try again.');
+        } finally {
+            setAddingId('');
+        }
+    };
+
+    const handleRemove = async (productId: string) => {
+        try {
+            setAddingId(productId);
+            for (const itemId of itemsByProduct.get(productId) || []) {
+                await removeItem.mutateAsync({ cardId, itemId });
+            }
+        } catch (error: any) {
+            Alert.alert('Could not remove', error?.response?.data?.message || 'Please try again.');
         } finally {
             setAddingId('');
         }
@@ -65,21 +97,45 @@ export function AddProductToListPage({ cardId, onBack }: AddProductToListPagePro
     return (
         <AppBackground>
             <SafeAreaView className="flex-1 bg-transparent" edges={['top', 'left', 'right']}>
-                <View className="flex-row items-center gap-3 border-b border-slate-100 bg-white px-4 py-3">
-                    <Pressable className="h-11 w-11 items-center justify-center rounded-2xl bg-slate-50" onPress={onBack}>
-                        <ChevronLeft size={23} color="#171717" />
-                    </Pressable>
-                    <View className="flex-1 flex-row items-center rounded-2xl bg-slate-100 px-3 py-3">
-                        <Search size={18} color="#94a3b8" />
-                        <TextInput
-                            className="ml-2 flex-1 font-lufga text-slate-950"
-                            value={search}
-                            onChangeText={setSearch}
-                            placeholder="Search grocery products..."
-                            placeholderTextColor="#94a3b8"
-                            autoFocus
-                        />
-                    </View>
+                <PageHeader
+                    title="Add products"
+                    subtitle={
+                        card
+                            ? `To "${card.name}" · ${card.items.length} ${card.items.length === 1 ? 'item' : 'items'}`
+                            : 'Add groceries to your list'
+                    }
+                    onBack={onBack}
+                    backIconColor="#1e293b"
+                />
+
+                <View
+                    className="mx-5 mt-1 mb-1 h-12 flex-row items-center px-4"
+                    style={{
+                        borderRadius: 50,
+                        borderWidth: 1,
+                        borderColor: 'white',
+                        backgroundColor: 'rgba(255, 255, 255, 0.55)',
+                    }}
+                >
+                    <Search size={20} color="#94a3b8" />
+                    <TextInput
+                        className="ml-3 flex-1 font-lufga text-base text-slate-800"
+                        value={search}
+                        onChangeText={setSearch}
+                        placeholder="Search grocery products..."
+                        placeholderTextColor="#94a3b8"
+                        returnKeyType="search"
+                        autoFocus
+                    />
+                    {search.length > 0 && (
+                        <Pressable
+                            hitSlop={8}
+                            className="h-7 w-7 items-center justify-center rounded-full bg-slate-200/70 active:opacity-60"
+                            onPress={() => setSearch('')}
+                        >
+                            <X size={15} color="#475569" />
+                        </Pressable>
+                    )}
                 </View>
 
                 <ScrollView className="flex-1" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -101,11 +157,13 @@ export function AddProductToListPage({ cardId, onBack }: AddProductToListPagePro
                                     const id = String(product.id || product._id);
                                     const imageUri = productImageUri(product);
                                     const adding = addingId === id;
+                                    const inList = itemsByProduct.has(id);
                                     return (
-                                        <View key={id} className="flex-row items-center rounded-3xl bg-white p-3">
-                                            <View className="h-16 w-16 items-center justify-center overflow-hidden rounded-2xl bg-slate-100">
+                                        <GlassCard key={id} variant="light" className="rounded-3xl">
+                                        <View className="flex-row items-center p-3">
+                                            <View className="h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border border-slate-100 bg-white">
                                                 {imageUri ? (
-                                                    <Image source={{ uri: imageUri }} className="h-full w-full" resizeMode="contain" />
+                                                    <Image source={{ uri: imageUri }} style={{ width: 56, height: 56 }} resizeMode="contain" />
                                                 ) : (
                                                     <Text className="text-xl">🛒</Text>
                                                 )}
@@ -121,14 +179,37 @@ export function AddProductToListPage({ cardId, onBack }: AddProductToListPagePro
                                                     Rs {Number(product.final_price ?? product.price ?? 0).toLocaleString()}
                                                 </Text>
                                             </View>
-                                            <Pressable
-                                                disabled={adding}
-                                                className="h-12 w-12 items-center justify-center rounded-2xl bg-[#FFC400] active:opacity-80 disabled:opacity-50"
-                                                onPress={() => handleAdd(product)}
-                                            >
-                                                <Plus size={24} color="#171717" strokeWidth={3} />
-                                            </Pressable>
+                                            {inList ? (
+                                                <Pressable
+                                                    disabled={adding}
+                                                    className="h-11 w-11 items-center justify-center rounded-full border border-red-100 bg-red-50 active:opacity-70"
+                                                    onPress={() => handleRemove(id)}
+                                                >
+                                                    {adding ? (
+                                                        <ActivityIndicator size="small" color="#dc2626" />
+                                                    ) : (
+                                                        <Trash2 size={19} color="#dc2626" strokeWidth={2.2} />
+                                                    )}
+                                                </Pressable>
+                                            ) : (
+                                                <View className="h-11 w-11 overflow-hidden rounded-full">
+                                                    <GradientPill className="h-full w-full rounded-full">
+                                                        <Pressable
+                                                            disabled={adding}
+                                                            className="h-full w-full items-center justify-center active:opacity-80"
+                                                            onPress={() => handleAdd(product)}
+                                                        >
+                                                            {adding ? (
+                                                                <ActivityIndicator size="small" color="#111827" />
+                                                            ) : (
+                                                                <Plus size={22} color="#111827" strokeWidth={2.2} />
+                                                            )}
+                                                        </Pressable>
+                                                    </GradientPill>
+                                                </View>
+                                            )}
                                         </View>
+                                        </GlassCard>
                                     );
                                 })}
                                 {products.length === 0 && debouncedSearch.length > 0 && (

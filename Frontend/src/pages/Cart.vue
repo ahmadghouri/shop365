@@ -1,865 +1,462 @@
 <template>
-  <section class="min-h-screen flex flex-col mobile-spacing relative lg:px-32">
-    <div class="flex justify-between items-center mt-3">
-      <button @click="goBack" class="text-gray-500 hover:text-gray-800">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke-width="2"
-          stroke="currentColor"
-          class="w-6 h-6"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M15 19l-7-7 7-7"
-          />
-        </svg>
-      </button>
-      <h1 class="text-xl font-semibold">Items</h1>
-      <div>
-        <button
-          @click="orderNow"
-          class="bg-yellow-500 hidden lg:block hover:bg-yellow-600 text-white rounded-md px-6 py-2 font-medium shadow-lg transition ease-in-out duration-300"
-        >
-          Order Now
-        </button>
+  <!-- Cart + checkout on one page: items grouped by shop, then address, voucher, summary and "Place order" -->
+  <ProfileShell wide>
+    <!-- Loading -->
+    <div v-if="loading" class="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+      <div class="space-y-3">
+        <div v-for="i in 3" :key="i" class="glass-card h-[96px] animate-pulse rounded-2xl"></div>
       </div>
+      <div class="glass-card h-[320px] animate-pulse rounded-[28px]"></div>
     </div>
 
-    <div class="bg-white p-4 rounded-lg shadow-md mt-6">
-      <div class="flex justify-between items-center mb-4">
-        <div class="flex space-x-3 items-center">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            class="h-6 w-6 text-yellow-500 mt-1"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-            />
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
-            />
-          </svg>
-          <h2 class="text-lg font-semibold text-gray-800">
-            {{ cartStore.isGuestUser ? "Guest User" : "Delivery Address" }}
-          </h2>
-        </div>
-        <button
-          @click="toggleEditAddress"
-          class="text-yellow-600 hover:text-yellow-700 font-medium"
-        >
-          {{ isEditingAddress ? "Cancel" : "Edit" }}
-        </button>
-      </div>
-
-      <div v-if="cartStore.isGuestUser" class="text-gray-700">
-        <p class="mb-2">
-          Please
-          <router-link
-            to="/register"
-            class="text-yellow-600 hover:text-yellow-700"
-            >create an account</router-link
-          >
-          or
-          <router-link
-            to="/userlogin"
-            class="text-yellow-600 hover:text-yellow-700"
-            >login</router-link
-          >
-          to complete your order
-        </p>
-      </div>
-
-      <div v-if="!isEditingAddress" class="text-gray-700">
-        <p class="mb-2">
-          <span class="font-medium">Address:</span> {{ address }}
-        </p>
-      </div>
-
-      <div v-else class="space-y-4">
-        <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1"
-            >Address</label
-          >
-          <textarea
-            v-model="editAddress"
-            rows="3"
-            class="w-full p-2 border border-gray-300 rounded-md focus:ring-yellow-500 focus:border-yellow-500"
-          ></textarea>
-        </div>
-        <button
-          @click="saveAddress"
-          class="w-full bg-yellow-500 text-white py-2 rounded-md hover:bg-yellow-600 transition duration-300"
-        >
-          Save Address
-        </button>
-      </div>
+    <!-- Empty -->
+    <div v-else-if="!items.length" class="flex flex-col items-center px-6 pt-10 text-center">
+      <EmptyArt :icon="ShoppingCart" />
+      <p class="mt-7 text-xl font-bold text-slate-950">Your cart is empty</p>
+      <p class="mt-2 max-w-[300px] text-sm leading-5 text-slate-500">Add groceries, food and more from shops near you.</p>
+      <router-link to="/home" class="acc-grad mt-7 h-12 px-7 text-sm">
+        <Store :size="17" color="#171717" />
+        Start shopping
+      </router-link>
     </div>
 
-    <div v-if="authStore.points >= 0" class="mb-4 mt-4">
-      <div
-        class="bg-gradient-to-r from-yellow-400 to-amber-500 rounded-xl shadow-lg p-4 relative overflow-hidden"
-      >
-        <div class="absolute top-0 left-0 w-full h-1 bg-white/30">
-          <div
-            class="h-full bg-white transition-all duration-500 ease-out"
-            :style="{
-              width: `${Math.min((authStore.points / 40) * 100, 100)}%`,
-            }"
-          ></div>
-        </div>
-
-        <div class="flex items-center justify-between">
-          <div class="flex items-center space-x-3">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              class="w-8 h-8 text-white animate-pulse"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-            <div>
-              <p class="text-white font-semibold text-sm">Loyalty Points</p>
-              <h2 class="text-white text-2xl font-bold tracking-wide">
-                {{ authStore.points }} Points
-              </h2>
-            </div>
-          </div>
-
-          <div class="text-right">
-            <p class="text-white/80 text-sm">Needed for Order</p>
-            <span class="text-white font-bold">250 Points</span>
-          </div>
-        </div>
-
-        <div class="mt-2 text-sm text-white/90">
-          {{
-            authStore.points >= 250
-              ? "Ready to use points!"
-              : `${250 - authStore.points} more points to unlock`
-          }}
-        </div>
-        <div
-          v-if="authStore.points >= 250"
-          class="mt-2 flex items-center justify-between"
-        >
-          <div class="flex items-center space-x-3">
-            <span class="text-white/90">Use Points</span>
-            <label class="flex items-center cursor-pointer">
-              <div class="relative">
-                <input
-                  type="checkbox"
-                  v-model="usePointsForOrder"
-                  class="sr-only"
-                />
-                <div
-                  class="w-10 h-4 bg-white/30 rounded-full shadow-inner"
-                ></div>
-                <div
-                  class="dot absolute -left-1 -top-1 bg-white w-6 h-6 rounded-full transition transform"
-                  :class="{
-                    'translate-x-full bg-yellow-300': usePointsForOrder,
-                    'bg-white': !usePointsForOrder,
-                  }"
-                ></div>
-              </div>
-            </label>
-          </div>
-          <span class="text-white/90">
-            {{
-              usePointsForOrder ? "Points will be used" : "Ready to use points!"
-            }}
-          </span>
-        </div>
-      </div>
-    </div>
-
-    <div
-      v-if="cartStore.cartItems.length > 0"
-      class="bg-white p-4 rounded-lg shadow mb-4"
-    >
-      <div
-        class="flex flex-col sm:flex-row items-stretch sm:items-center space-y-2 sm:space-y-0 sm:space-x-2"
-      >
-        <input
-          v-model="voucherCode"
-          type="text"
-          placeholder="Enter voucher code"
-          class="w-full sm:flex-1 p-2 border border-gray-300 rounded-md focus:ring-yellow-500 focus:border-yellow-500"
-        />
-        <button
-          @click="applyVoucher"
-          :disabled="!voucherCode"
-          class="w-full sm:w-auto bg-yellow-500 text-white px-4 py-2 rounded-md hover:bg-yellow-600 transition duration-300 disabled:opacity-50"
-        >
-          Apply
-        </button>
-      </div>
-
-      <!-- Voucher success/error message -->
-      <div v-if="voucherMessage" class="mt-2">
-        <p
-          :class="{
-            'text-green-600': voucherSuccess,
-            'text-red-600': !voucherSuccess,
-          }"
-          class="text-sm"
-        >
-          {{ voucherMessage }}
-        </p>
-
-        <!-- Additional details for inactive products -->
-        <div v-if="inactiveProductNames" class="mt-2 text-sm text-gray-600">
-          <p v-if="voucherSuccess">
-            Voucher not applied to the following inactive products:
-            <span class="font-medium">{{ inactiveProductNames }}</span>
+    <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+      <!-- ===== Items, one block per shop ===== -->
+      <section class="min-w-0 space-y-5">
+        <div class="flex items-end justify-between">
+          <p class="text-lg font-semibold text-slate-950">
+            My cart <span class="font-normal text-slate-400">· {{ itemCount }} {{ itemCount === 1 ? 'item' : 'items' }}</span>
           </p>
-          <p v-else>
-            Remove or replace the following inactive products:
-            <span class="font-medium">{{ inactiveProductNames }}</span>
-          </p>
+          <router-link to="/home" class="text-sm font-medium text-amber-700 hover:underline">Add more items</router-link>
         </div>
 
-        <!-- Remaining amount needed to apply voucher -->
-        <div
-          v-if="remainingAmount > 0 && !voucherSuccess"
-          class="mt-2 text-sm text-gray-600"
-        >
-          Add products worth
-          <span class="font-medium">{{ remainingAmount }}</span>
-          more to apply the voucher.
-        </div>
-      </div>
-    </div>
-
-    <div
-      v-if="showErrorPopup"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
-    >
-      <div
-        class="bg-white mobile-spacing lg:p-6 rounded-lg shadow-xl max-w-md w-full mx-4"
-      >
-        <h2 class="text-xl font-bold mb-4 text-red-600">Error</h2>
-        <p class="text-gray-700 mb-4">{{ errorMessage }}</p>
-        <button
-          @click="closeErrorPopup"
-          class="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition duration-300"
-        >
-          Close
-        </button>
-      </div>
-    </div>
-
-    <div class="flex-1 overflow-y-auto mt-6 mb-20">
-      <div
-        v-if="isProcessing"
-        class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center"
-      >
-        <div class="text-center">
-          <svg class="mx-auto w-24 h-24 lg:w-32 lg:h-32" viewBox="0 0 100 100">
-            <circle
-              cx="50"
-              cy="50"
-              r="40"
-              stroke="#FDE68A"
-              stroke-width="8"
-              fill="none"
-            />
-            <path
-              class="order-progress"
-              d="M50 10 A40 40 0 0 1 90 50"
-              stroke="#FBBF24"
-              stroke-width="8"
-              fill="none"
-              stroke-linecap="round"
-            >
-              <animateTransform
-                attributeName="transform"
-                type="rotate"
-                from="0 50 50"
-                to="360 50 50"
-                dur="1.5s"
-                repeatCount="indefinite"
-              />
-            </path>
-            <circle cx="50" cy="50" r="20" fill="#FBBF24">
-              <animate
-                attributeName="r"
-                values="20;22;20"
-                dur="1.5s"
-                repeatCount="indefinite"
-              />
-            </circle>
-          </svg>
-          <p class="mt-4 text-white text-xl font-semibold animate-pulse">
-            Processing Order...
-          </p>
-        </div>
-      </div>
-
-      <div v-if="cartStore.cartItems.length > 0">
-        <div
-          v-for="item in cartStore.cartItems"
-          :key="item.id"
-          class="bg-white p-4 rounded-lg shadow mb-4 flex items-center space-x-4"
-        >
-          <div class="w-20 h-20 rounded-lg overflow-hidden">
-            <img
-              v-if="item.product"
-              class="w-full h-full object-contain"
-              :src="item.product.image_url"
-              alt="Product Image"
-            />
-            <img
-              v-else
-              class="w-full h-full object-cover"
-              src="https://via.placeholder.com/100x100.png?text=Unavailable"
-              alt="Product Unavailable"
-            />
-          </div>
-
-          <div class="flex-1">
-            <h2 class="text-lg font-medium text-gray-800">
-              {{ item.product ? item.product.title : "Product unavailable" }}
-            </h2>
-            <p class="text-sm text-gray-500 mt-1">
-              Quantity: {{ item.quantity }}
+        <div v-for="g in groups" :key="g.id">
+          <div class="mb-2 flex items-center justify-between px-1">
+            <p class="flex items-center gap-2 text-sm font-semibold text-slate-700">
+              <Store :size="15" color="#b77900" />
+              {{ g.name }}
             </p>
-            <p class="text-lg font-semibold text-yellow-600 mt-1">
-              {{
-                item.product
-                  ? item.product.final_price || item.product.price
-                  : 0
-              }}
-            </p>
-            <div class="flex items-center space-x-2 mt-2">
-              <button
-                @click="decreaseQuantity(item)"
-                class="bg-gray-100 p-2 rounded-full text-gray-600 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                :disabled="!item.product"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke-width="2"
-                  stroke="currentColor"
-                  class="w-5 h-5"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M18 12H6"
-                  />
-                </svg>
-              </button>
-
-              <span class="text-lg font-medium">{{ item.quantity }}</span>
-
-              <button
-                @click="increaseQuantity(item)"
-                class="bg-gray-100 p-2 rounded-full text-gray-600 hover:bg-gray-200"
-                :disabled="!item.product"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke-width="2"
-                  stroke="currentColor"
-                  class="w-5 h-5"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M12 6v12m6-6H6"
-                  />
-                </svg>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div v-else class="text-center text-gray-400 mt-10">
-        No items in your cart
-      </div>
-
-      <div
-        v-if="cartStore.cartItems.length > 0"
-        class="bg-white p-4 rounded-md shadow-md max-w-50 hidden lg:block"
-      >
-        <div class="flex flex-col justify-center items-start">
-          <div class="flex gap-4 items-center">
-            <h2 class="text-lg font-medium">Sub Total:</h2>
-            <p class="text-gray-600 font-bold">
-              {{ originalTotal.toFixed(2) }}
+            <p v-if="g.minimum > 0" class="text-xs" :class="g.subtotal >= g.minimum ? 'text-emerald-600' : 'text-amber-700'">
+              {{ g.subtotal >= g.minimum ? 'Minimum order met' : `Add Rs ${(g.minimum - g.subtotal).toLocaleString()} more (min Rs ${g.minimum.toLocaleString()})` }}
             </p>
           </div>
-          <div
-            class="flex gap-4 items-center"
-            v-if="cartStore.voucherDiscount > 0"
-          >
-            <h2 class="text-lg font-medium">Discount:</h2>
-            <p class="text-red-600 font-bold">
-              -{{ cartStore.voucherDiscount.toFixed(2) }}
-            </p>
-          </div>
-            <div v-if="hasBusinessSixProducts" class="flex gap-4 items-center text-nowrap">
-                <h2 class="text-lg font-medium">Delivery Charges:</h2>
-                <p class="text-gray-600 font-bold">
-                {{ deliveryCharge.toFixed(2) }}
+
+          <div class="space-y-3">
+            <div v-for="item in g.items" :key="item.id" class="glass-card flex items-center gap-3 rounded-2xl p-3 pr-4">
+              <span class="flex h-[72px] w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white/80">
+                <img v-if="item.image" :src="item.image" alt="" class="h-full w-full object-contain" @error="$event.target.style.visibility = 'hidden'" />
+                <ShoppingBasket v-else :size="22" color="#94a3b8" />
+              </span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-[15px] font-semibold text-slate-950">{{ item.title }}</p>
+                <p v-if="item.options" class="truncate text-xs text-slate-500">{{ item.options }}</p>
+                <p class="mt-0.5 text-sm font-semibold text-slate-900">
+                  Rs {{ (item.unit * item.quantity).toLocaleString() }}
+                  <span v-if="item.quantity > 1" class="text-xs font-normal text-slate-400">· Rs {{ item.unit.toLocaleString() }} each</span>
                 </p>
-
-                <span class="animate-bounce focus:animate-none hover:animate-none px-3 py-1 bg-yellow-500 hover:bg-yellow-600 text-white text-xs font-bold rounded-full text-center">
-                    Due to Fuel Price 
-                </span>
+              </div>
+              <div class="flex shrink-0 flex-col items-end gap-2">
+                <button
+                  type="button"
+                  class="flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-500 ring-1 ring-red-100 transition hover:bg-red-500 hover:text-white hover:ring-red-500 disabled:opacity-40"
+                  title="Remove item"
+                  aria-label="Remove item"
+                  :disabled="busy === item.id"
+                  @click="remove(item)"
+                >
+                  <Trash2 :size="15" />
+                </button>
+                <div class="flex items-center rounded-full bg-white/80 p-1">
+                  <button
+                    type="button"
+                    class="flex h-7 w-7 items-center justify-center rounded-full hover:bg-slate-100 disabled:opacity-40"
+                    :disabled="busy === item.id"
+                    :title="item.quantity <= 1 ? 'Remove' : 'Less'"
+                    @click="item.quantity <= 1 ? remove(item) : setQty(item, item.quantity - 1)"
+                  >
+                    <Trash2 v-if="item.quantity <= 1" :size="13" color="#ef4444" />
+                    <Minus v-else :size="14" />
+                  </button>
+                  <span class="w-7 text-center text-sm font-semibold">{{ item.quantity }}</span>
+                  <button
+                    type="button"
+                    class="flex h-7 w-7 items-center justify-center rounded-full bg-[#FCD34D] hover:bg-[#fbbf24] disabled:opacity-40"
+                    :disabled="busy === item.id"
+                    title="More"
+                    @click="setQty(item, item.quantity + 1)"
+                  >
+                    <Plus :size="14" />
+                  </button>
+                </div>
+              </div>
             </div>
-            <div class="flex gap-4 items-center">
-                <h2 class="text-lg font-medium">Total:</h2>
-            <p class="text-yellow-600 font-bold">{{ total.toFixed(2) }}</p>
           </div>
         </div>
-      </div>
-    </div>
+      </section>
 
-    <!-- this is for mobile order now button -->
-    <div
-      v-if="cartStore.cartItems.length > 0"
-      class="bg-gradient-to-r from-yellow-400 to-yellow-500 mobile-spacing rounded-2xl shadow-lg fixed bottom-0 left-0 right-0 mx-4 mb-6 lg:hidden overflow-hidden"
-    >
-      <div class="flex items-center justify-between p-4 space-x-4">
-        <div class="flex flex-col">
-        <p
-          v-if="hasBusinessSixProducts"
-          class="animate-bounce focus:animate-none hover:animate-none bg-white text-yellow-600 rounded-full px-2 font-semibold text-xs hover:shadow-yellow-500/50 mb-2"
-        >
-          Due to Fuel Price
-        </p>
-          <!-- Sub Total and Total Container -->
-          <div class="flex items-center space-x-2">
-            <span class="text-white text-sm font-medium">Sub:</span>
-            <span class="text-white text-base font-bold">
-              {{ originalTotal.toFixed(2) }}
+      <!-- ===== Checkout ===== -->
+      <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
+        <!-- Delivery address -->
+        <div v-if="!isGuest" class="glass-card rounded-[28px] p-5">
+          <div class="mb-3 flex items-center justify-between">
+            <p class="font-semibold text-slate-900">Deliver to</p>
+            <button v-if="addresses.length" type="button" class="text-sm font-medium text-amber-700 hover:underline" @click="showAddress = true">Change</button>
+          </div>
+          <div v-if="addressesLoading" class="h-14 animate-pulse rounded-2xl bg-white/70"></div>
+          <div v-else-if="selectedAddress" class="flex items-start gap-3 rounded-2xl bg-white/70 p-3">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100">
+              <MapPin :size="17" color="#b77900" />
+            </span>
+            <span class="min-w-0">
+              <span class="block text-sm font-semibold text-slate-900">{{ selectedAddress.label || 'Address' }}</span>
+              <span class="block text-xs leading-5 text-slate-500">{{ selectedAddress.address }}</span>
             </span>
           </div>
-
-          <!-- Discount -->
-          <div
-            v-if="cartStore.voucherDiscount > 0"
-            class="flex items-center space-x-2"
+          <router-link
+            v-else
+            to="/home/profile/addresses"
+            class="flex items-center gap-3 rounded-2xl border border-dashed border-amber-300 bg-amber-50/60 p-3 text-sm font-medium text-amber-800 hover:bg-amber-50"
           >
-            <span class="text-white text-sm font-medium">Disc:</span>
-            <span class="text-red-100 text-base font-bold">
-              -{{ cartStore.voucherDiscount.toFixed(2) }}
+            <Plus :size="17" /> Add a delivery address
+          </router-link>
+        </div>
+
+        <!-- Voucher -->
+        <div v-if="!isGuest" class="glass-card rounded-[28px] p-5">
+          <p class="mb-3 flex items-center gap-2 font-semibold text-slate-900">
+            <TicketPercent :size="17" color="#b77900" /> Voucher
+          </p>
+          <div v-if="voucher.applied" class="flex items-center justify-between rounded-2xl bg-emerald-50 px-4 py-3">
+            <span class="min-w-0">
+              <span class="block text-sm font-semibold uppercase text-emerald-700">{{ voucher.applied }}</span>
+              <span class="block text-xs text-emerald-600">Rs {{ voucher.discount.toLocaleString() }} off</span>
             </span>
+            <button type="button" class="text-sm font-medium text-slate-500 hover:text-red-500" @click="clearVoucher">Remove</button>
+          </div>
+          <form v-else class="flex gap-2" @submit.prevent="applyVoucher">
+            <input
+              v-model.trim="voucher.code"
+              placeholder="Enter code"
+              class="h-11 min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-4 text-sm uppercase outline-none placeholder:normal-case focus:border-[#EAB308]"
+            />
+            <button type="submit" class="h-11 rounded-full bg-[#111827] px-5 text-sm font-semibold text-white hover:bg-black disabled:opacity-50" :disabled="!voucher.code || voucher.loading">
+              {{ voucher.loading ? '…' : 'Apply' }}
+            </button>
+          </form>
+          <p v-if="voucher.error" class="mt-2 text-xs text-red-500">{{ voucher.error }}</p>
+        </div>
+
+        <!-- Summary + place order -->
+        <div class="glass-card rounded-[28px] p-5">
+          <p class="mb-3 font-semibold text-slate-900">Order summary</p>
+          <div class="flex justify-between py-1 text-sm">
+            <span class="text-slate-500">Subtotal</span>
+            <span class="font-medium text-slate-900">Rs {{ subtotal.toLocaleString() }}</span>
+          </div>
+          <div class="flex justify-between py-1 text-sm">
+            <span class="text-slate-500">Delivery{{ groups.length > 1 ? ` (${groups.length} shops)` : '' }}</span>
+            <span class="font-medium" :class="delivery > 0 ? 'text-slate-900' : 'text-emerald-600'">{{ delivery > 0 ? `Rs ${delivery.toLocaleString()}` : 'Free' }}</span>
+          </div>
+          <div v-if="voucher.applied" class="flex justify-between py-1 text-sm">
+            <span class="text-slate-500">Voucher</span>
+            <span class="font-medium text-emerald-600">− Rs {{ voucher.discount.toLocaleString() }}</span>
+          </div>
+          <div class="mt-3 flex items-center justify-between border-t border-slate-200/70 pt-3">
+            <span class="font-semibold text-slate-900">Total</span>
+            <span class="text-xl font-bold text-slate-950">Rs {{ total.toLocaleString() }}</span>
           </div>
 
-          <div v-if="hasBusinessSixProducts" class="flex items-center space-x-2">
-            <span class="text-white text-sm font-medium">Delivery:</span>
-            <span class="text-white text-base font-bold">
-              {{ deliveryCharge.toFixed(2) }}
-            </span>
+          <template v-if="isGuest">
+            <router-link :to="{ path: '/register', query: { fromCart: 'true' } }" class="acc-grad mt-4 h-12 w-full rounded-2xl text-sm">
+              Create account to order
+            </router-link>
+            <p class="mt-3 text-center text-xs text-slate-500">
+              Already have an account?
+              <router-link to="/login" class="font-semibold text-amber-700 hover:underline">Log in</router-link>
+            </p>
+          </template>
+          <template v-else>
+            <button type="button" class="acc-grad mt-4 h-12 w-full rounded-2xl text-sm" :disabled="placing || !selectedAddress" @click="checkout">
+              {{ placing ? 'Placing order…' : `Place order · Rs ${total.toLocaleString()}` }}
+            </button>
+            <p class="mt-2 flex items-center justify-center gap-1.5 text-xs text-slate-400">
+              <Banknote :size="14" /> Cash on delivery
+            </p>
+          </template>
         </div>
+      </aside>
+    </div>
 
-          <div class="flex items-center space-x-2">
-            <span class="text-white text-sm font-medium">Total:</span>
-            <span class="text-white text-lg font-bold">
-              {{ total.toFixed(2) }}
-            </span>
+    <!-- Address picker -->
+    <Teleport to="body">
+      <div v-if="showAddress" class="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-6" @click.self="showAddress = false">
+        <div class="flex max-h-[80vh] w-full max-w-md flex-col rounded-t-[20px] bg-white px-6 pb-8 pt-5 sm:rounded-[20px]">
+          <div class="mb-4 flex items-start justify-between">
+            <div>
+              <p class="text-xl font-bold text-slate-950">Deliver to</p>
+              <p class="mt-1 text-sm text-slate-400">Choose one of your saved addresses</p>
+            </div>
+            <button type="button" class="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200" @click="showAddress = false">
+              <X :size="19" color="#334155" />
+            </button>
+          </div>
+          <div class="-mx-1 flex-1 space-y-2 overflow-y-auto px-1">
+            <button
+              v-for="a in addresses"
+              :key="a._id"
+              type="button"
+              class="flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition"
+              :class="a._id === selectedAddress?._id ? 'border-[#EAB308] bg-amber-50' : 'border-slate-200 hover:bg-slate-50'"
+              @click="pickAddress(a)"
+            >
+              <MapPin :size="18" :color="a._id === selectedAddress?._id ? '#b77900' : '#94a3b8'" />
+              <span class="min-w-0 flex-1">
+                <span class="block font-semibold text-slate-900">{{ a.label || 'Address' }}</span>
+                <span class="block truncate text-xs text-slate-500">{{ a.address }}</span>
+              </span>
+              <Check v-if="a._id === selectedAddress?._id" :size="18" color="#b77900" />
+            </button>
+          </div>
+          <router-link to="/home/profile/addresses" class="mt-4 text-center text-sm font-semibold text-amber-700 hover:underline">Add or edit addresses</router-link>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- Minimum order not met -->
+    <Teleport to="body">
+      <div v-if="blockedPrompt" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-6" @click.self="blockedPrompt = false">
+        <div class="w-full max-w-sm rounded-[20px] bg-white p-6">
+          <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100">
+            <Store :size="22" color="#b77900" />
+          </span>
+          <p class="mt-4 text-lg font-bold text-slate-900">Minimum order not met</p>
+          <div class="mt-2 space-y-1.5 text-sm text-slate-600">
+            <p v-for="g in blocked" :key="g.id">
+              <b class="font-semibold text-slate-900">{{ g.name }}</b> needs Rs {{ g.minimum.toLocaleString() }} — add Rs {{ (g.minimum - g.subtotal).toLocaleString() }} more.
+            </p>
+          </div>
+          <div class="mt-6 flex flex-col gap-2">
+            <button
+              v-if="blocked.length < groups.length"
+              type="button"
+              class="acc-grad h-12 w-full text-sm"
+              @click="placeOrder(blocked.map((g) => g.id))"
+            >
+              Order the rest now
+            </button>
+            <button type="button" class="h-12 w-full rounded-full bg-slate-100 text-sm font-semibold text-slate-700 hover:bg-slate-200" @click="blockedPrompt = false">
+              Add more items
+            </button>
+          </div>
+          <p v-if="blocked.length < groups.length" class="mt-3 text-center text-xs text-slate-400">Items from these shops stay in your cart.</p>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- Success -->
+    <Teleport to="body">
+      <div v-if="placed" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-6">
+        <div class="w-full max-w-sm rounded-[20px] bg-white p-7 text-center">
+          <span class="success-pop mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500">
+            <Check :size="32" color="#fff" :stroke-width="3" />
+          </span>
+          <p class="mt-5 text-xl font-bold text-slate-950">Order placed!</p>
+          <p class="mt-1 text-sm text-slate-500">
+            {{ placed > 1 ? `${placed} orders were sent to the shops.` : 'Your order was sent to the shop.' }} You can follow it live.
+          </p>
+          <div class="mt-6 flex flex-col gap-2">
+            <router-link to="/home/orders" class="acc-grad h-12 w-full text-sm">Track order</router-link>
+            <router-link to="/home" class="flex h-12 w-full items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-700 hover:bg-slate-200">
+              Continue shopping
+            </router-link>
           </div>
         </div>
-
-        <!-- Order Now Button -->
-        <button
-          @click="orderNow"
-          class="bg-white text-yellow-600 rounded-full px-6 py-2 font-bold text-sm animate-pulse-glow transform hover:scale-110 transition-all duration-300 shadow-2xl hover:shadow-yellow-500/50"
-        >
-          Order Now
-        </button>
       </div>
-
-      <!-- Gradient Accent Line -->
-      <div
-        class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-yellow-300 to-yellow-500"
-      ></div>
-    </div>
-
-    <!-- New Order Confirmation Popup -->
-    <div
-      v-if="showOrderConfirmation"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
-    >
-      <div
-        class="bg-white mobile-spacing lg:p-6 rounded-lg shadow-xl max-w-md w-full mx-4 text-center"
-      >
-        <svg
-          class="mx-auto w-16 h-16 text-green-500 mb-4"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M5 13l4 4L19 7"
-          ></path>
-        </svg>
-        <h2 class="text-2xl font-bold mb-4 text-gray-800">Order Confirmed!</h2>
-        <p class="text-gray-600 mb-4">
-          Your order has been successfully placed.
-        </p>
-        <div class="w-full bg-gray-200 rounded-full h-2.5 mb-4">
-          <div
-            class="bg-green-500 h-2.5 rounded-full"
-            :style="{ width: `${confirmationProgress}%` }"
-          ></div>
-        </div>
-        <p class="text-sm text-gray-500">
-          Redirecting to home page in
-          {{ Math.ceil(confirmationTimer / 1000) }} seconds...
-        </p>
-      </div>
-    </div>
-  </section>
+    </Teleport>
+  </ProfileShell>
 </template>
 
 <script setup>
-import { authApi } from "@/api/modules/auth.api";
-import { userApi } from "@/api/modules/user.api";
-import { computed, onMounted, ref } from "vue";
-import { useCartStore } from "../store/cartStore";
-import { useOrderStore } from "../store/orderStore";
-import { useRouter } from "vue-router";
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue3-toastify";
-import { useAuthStore } from "../stores/authStore";
+import confetti from "canvas-confetti";
+import { Banknote, Check, MapPin, Minus, Plus, ShoppingBasket, ShoppingCart, Store, TicketPercent, Trash2, X } from "lucide-vue-next";
+import EmptyArt from "@/components/EmptyArt.vue";
+import ProfileShell from "@/components/profile/ProfileShell.vue";
+import { accountApi } from "@/api/modules/account.api";
+import { cartApi } from "@/api/modules/cart.api";
+import { orderApi } from "@/api/modules/order.api";
+import { listProductImage } from "@/api/modules/monthly-list.api";
+import { QUERY_KEYS } from "@/api/queries/query-keys";
+import { useCartStore } from "@/store/cartStore";
+import { useAuthStore } from "@/stores/authStore";
 
 const cartStore = useCartStore();
-const orderStore = useOrderStore();
-const router = useRouter();
+const queryClient = useQueryClient();
 const authStore = useAuthStore();
+const isGuest = computed(() => !authStore.isAuthenticated);
 
-// voucher code
-const voucherCode = ref("");
-const voucherMessage = ref("");
-const voucherSuccess = ref(false);
-
-const showErrorPopup = ref(false);
-const errorMessage = ref("");
-const isProcessing = ref(false);
-const showOrderConfirmation = ref(false);
-const confirmationTimer = ref(5000); // 30 seconds
-const confirmationProgress = ref(0);
-
-// New refs for address section
-const name = ref("");
-const phone = ref("");
-const address = ref("");
-const editName = ref("");
-const editPhone = ref("");
-const editAddress = ref("");
-const isEditingAddress = ref(false);
-const profile_id = ref();
-const usePointsForOrder = ref(false);
-const DELIVERY_CHARGE = 50;
-
-const applyVoucher = async () => {
-  try {
-    voucherMessage.value = "";
-    voucherSuccess.value = false;
-
-    cartStore.resetVoucherDiscount();
-
-    // Apply voucher
-    const result = await cartStore.applyVoucher(voucherCode.value);
-
-    // Set success message
-    voucherMessage.value = result.message || "Voucher applied successfully";
-    voucherSuccess.value = true;
-  } catch (error) {
-    // Set error message
-    voucherMessage.value =
-      error.response?.data?.message || "Failed to apply voucher";
-    voucherSuccess.value = false;
-  }
-};
-
-const originalTotal = computed(() => {
-  return cartStore.cartItems.reduce((sum, item) => {
-    if (item.product) {
-      const price = item.product.final_price || item.product.price;
-      return sum + price * item.quantity;
-    }
-    return sum;
-  }, 0);
-});
-
-const hasBusinessSixProducts = computed(() => {
-  return cartStore.cartItems.some(
-    (item) => item?.product?.business_id?.name === 'Shop365 Mart' || item?.product?.business_id?.type === 'Grocery'
-  );
-});
-
-const discountedSubtotal = computed(() => {
-  return Math.max(originalTotal.value - cartStore.voucherDiscount, 0);
-});
-
-const total = computed(() => {
-  return discountedSubtotal.value + deliveryCharge.value;
-});
-
-const deliveryCharge = computed(() => {
-  return hasBusinessSixProducts.value ? DELIVERY_CHARGE : 0;
-});
-
-const orderNow = async () => {
-  if (cartStore.isGuestUser) {
-    // Redirect to registration with fromCart parameter
-    router.push({
-      path: "/register",
-      query: { fromCart: "true" },
-    });
-    return;
-  }
-  
-  const hasNonPrescriptionItems = cartStore.cartItems.some(
-    (item) => item.product.type.toLowerCase() !== "prescription"
-  );
-  if (discountedSubtotal.value <= 0 && hasNonPrescriptionItems) {
-    showError("You cannot place an order with a total amount of 0.");
-    return;
-  }
-  if (usePointsForOrder.value && authStore.points <= 250) {
-    showError("Minimum 250 points required to use points.");
-    return;
-  }
-  isProcessing.value = true;
-  try {
-    console.log(voucherCode.value, "voucher code");
-
-    const response = await orderStore.placeOrder(
-      usePointsForOrder.value,
-      voucherCode.value
-    );
-
-    if (
-      response.status === 200 &&
-      response.data.message === "Order(s) placed successfully"
-    ) {
-      if (usePointsForOrder.value) {
-        const pointsUsed = response.data.pointsUsed || 0;
-        await authStore.refreshUser(); // Refresh to get updated points
-      }
-      
-      // Fetch the updated cart after placing the order
-      await cartStore.getCartItems(); // Add this line
-
-      showOrderConfirmation.value = true;
-      startConfirmationTimer();
-      cartStore.resetVoucherDiscount();
-    } else {
-      let errorMessage = response.data.message || "Something went wrong.";
-      if (response.data.failed_businesses?.length > 0) {
-        const failedBusinesses = response.data.failed_businesses.join(", ");
-        errorMessage += ` The following restaurants have an order amount less than 500: ${failedBusinesses}.`;
-      }
-      showError(errorMessage);
-    }
-  } catch (error) {
-    let errorMessage = "Something went wrong.";
-    if (error.response?.data?.message) {
-      errorMessage = error.response.data.message;
-      if (error.response.data.failed_businesses?.length > 0) {
-        const failedBusinesses =
-          error.response.data.failed_businesses.join(", ");
-        errorMessage += ` The following restaurants have an order amount less than 500: ${failedBusinesses}.`;
-      }
-    }
-    showError(errorMessage);
-  } finally {
-    isProcessing.value = false;
-  }
-};
-
-const showRegistrationPrompt = () => {
-  // showErrorPopup.value = true;
-  // errorMessage.value = "Please create an account to complete your order";
-
-  // Add a slight delay before redirecting
-  // setTimeout(() => {
-  router.push("/userLogin");
-  // }, 2000);
-};
-
-async function getProfileData() {
-  if (cartStore.isGuest) return;
-  try {
-    const response = await authApi.profile();
-    const profile = response.data.data;
-    profile_id.value = profile.user.id;
-    phone.value = profile.user?.phone_no || "";
-    name.value = profile.user?.name || "No Name";
-    address.value = profile.household?.address || "No Address";
-
-    // Initialize edit values
-    editPhone.value = phone.value;
-    editName.value = name.value;
-    editAddress.value = address.value;
-  } catch (error) {
-    console.error("Error fetching profile:", error);
-    showError("Failed to load profile data");
-  }
-}
-
-// Toggle edit address mode
-const toggleEditAddress = () => {
-  if (isEditingAddress.value) {
-    // Reset edit values when canceling
-    editPhone.value = phone.value;
-    editName.value = name.value;
-    editAddress.value = address.value;
-  }
-  isEditingAddress.value = !isEditingAddress.value;
-};
-
-const saveAddress = async () => {
-  try {
-    await userApi.update(profile_id.value,
-      {
-        phone_no: editPhone.value,
-        name: editName.value,
-        address: editAddress.value,
-      }
-    );
-
-    // Update local values
-    phone.value = editPhone.value;
-    name.value = editName.value;
-    address.value = editAddress.value;
-
-    isEditingAddress.value = false;
-    toast.success("Address updated");
-  } catch (error) {
-    console.error("Error updating address:", error);
-    toast.error("Failed to update address. Please try again.");
-  }
-};
-
+// ---- items ----
+const loading = ref(true);
 onMounted(async () => {
   try {
     await cartStore.getCartItems();
-    if (!cartStore.isGuest) {
-      await getProfileData();
-    }
-  } catch (error) {
-    if (!cartStore.isGuest) {
-      showError("Failed to load cart items. Please try again.");
-    }
+  } finally {
+    loading.value = false;
   }
 });
 
-const increaseQuantity = async (item) => {
+/** Server rows carry the product in `product_id`; guest rows keep it in `product`. */
+const items = computed(() =>
+  (cartStore.cartItems || [])
+    .map((row) => {
+      const p = (row.product_id && typeof row.product_id === "object" ? row.product_id : null) || row.product;
+      if (!p) return null;
+      const extras = row.extras || [];
+      const unit = Number(row.variant?.price || p.final_price || p.price || 0) + extras.reduce((s, e) => s + Number(e.price || 0), 0);
+      const biz = typeof p.business_id === "object" && p.business_id ? p.business_id : null;
+      return {
+        id: String(row.id || row._id),
+        title: p.title || "Product",
+        image: listProductImage(p),
+        options: [row.variant?.name, ...extras.map((e) => e.name)].filter(Boolean).join(" · "),
+        unit,
+        quantity: Number(row.quantity || 1),
+        biz,
+        bizId: String(biz?._id || p.business_id || "shop"),
+      };
+    })
+    .filter(Boolean)
+);
+const itemCount = computed(() => items.value.reduce((s, i) => s + i.quantity, 0));
+
+const groups = computed(() => {
+  const map = new Map();
+  for (const it of items.value) {
+    const g = map.get(it.bizId) || {
+      id: it.bizId,
+      name: it.biz?.name || "Shop",
+      delivery: Number(it.biz?.delivery_fee) || 0,
+      minimum: Number(it.biz?.minimum_order) || 0,
+      subtotal: 0,
+      items: [],
+    };
+    g.items.push(it);
+    g.subtotal += it.unit * it.quantity;
+    map.set(it.bizId, g);
+  }
+  return [...map.values()];
+});
+const subtotal = computed(() => groups.value.reduce((s, g) => s + g.subtotal, 0));
+const delivery = computed(() => groups.value.reduce((s, g) => s + g.delivery, 0));
+const total = computed(() => Math.max(0, subtotal.value - (voucher.applied ? voucher.discount : 0)) + delivery.value);
+
+const busy = ref("");
+const setQty = async (item, quantity) => {
+  busy.value = item.id;
   try {
-    await cartStore.updateItemQuantity(item.id, item.quantity + 1);
-  } catch (error) {
-    console.error(error);
+    await cartStore.updateItemQuantity(item.id, quantity);
+  } finally {
+    busy.value = "";
+  }
+};
+const remove = async (item) => {
+  busy.value = item.id;
+  try {
+    await cartStore.removeItem(item.id);
+  } finally {
+    busy.value = "";
   }
 };
 
-const decreaseQuantity = async (item) => {
+// ---- address ----
+const { data: addressData, isLoading: addressesLoading } = useQuery({
+  queryKey: ["account", "addresses"],
+  queryFn: accountApi.addresses,
+  enabled: computed(() => !isGuest.value),
+});
+const addresses = computed(() => addressData.value || []);
+const chosenAddressId = ref("");
+const selectedAddress = computed(
+  () => addresses.value.find((a) => a._id === chosenAddressId.value) || addresses.value.find((a) => a.is_active) || addresses.value[0] || null
+);
+const showAddress = ref(false);
+const pickAddress = (a) => {
+  chosenAddressId.value = a._id;
+  showAddress.value = false;
+};
+
+// ---- voucher (checked by the server against the current cart) ----
+const voucher = reactive({ code: "", applied: "", discount: 0, loading: false, error: "" });
+const applyVoucher = async () => {
+  voucher.loading = true;
+  voucher.error = "";
   try {
-    if (item.quantity > 1) {
-      await cartStore.updateItemQuantity(item.id, item.quantity - 1);
-    } else {
-      await cartStore.removeItem(item.id);
-    }
-  } catch (error) {
-    console.error("Failed to decrease quantity", error);
+    const res = await cartApi.applyVoucher({ voucher_code: voucher.code });
+    voucher.applied = voucher.code;
+    voucher.discount = Number(res.data?.discount || 0);
+    toast.success(res.data?.message || "Voucher applied");
+  } catch (e) {
+    voucher.error = e?.response?.data?.action_required || e?.response?.data?.message || "This voucher can't be used";
+  } finally {
+    voucher.loading = false;
   }
 };
+const clearVoucher = () => Object.assign(voucher, { code: "", applied: "", discount: 0, error: "" });
+// the cart changed → the voucher has to be checked again
+watch(subtotal, (now, before) => {
+  if (voucher.applied && before !== undefined && now !== before) {
+    clearVoucher();
+    toast.info("Your cart changed — please apply the voucher again.");
+  }
+});
 
-const startConfirmationTimer = () => {
-  const interval = 100; // Update every 100ms for smooth animation
-  const timer = setInterval(() => {
-    confirmationTimer.value -= interval;
-    confirmationProgress.value =
-      ((5000 - confirmationTimer.value) / 5000) * 100;
+// ---- place order ----
+const blocked = computed(() => groups.value.filter((g) => g.minimum > 0 && g.subtotal < g.minimum));
+const blockedPrompt = ref(false);
+const placing = ref(false);
+const placed = ref(0);
 
-    if (confirmationTimer.value <= 0) {
-      clearInterval(timer);
-      showOrderConfirmation.value = false;
-      cartStore.cartItems = [];
-      router.push("/home/categories");
-    }
-  }, interval);
+const checkout = () => {
+  if (blocked.value.length) {
+    blockedPrompt.value = true;
+    return;
+  }
+  placeOrder([]);
 };
 
-const showError = (message) => {
-  errorMessage.value = message;
-  showErrorPopup.value = true;
-};
-
-const closeErrorPopup = () => {
-  showErrorPopup.value = false;
-  errorMessage.value = "";
-};
-
-const goBack = () => {
-  router.back();
+const placeOrder = async (excluded) => {
+  blockedPrompt.value = false;
+  placing.value = true;
+  try {
+    const res = await orderApi.place({
+      address_id: selectedAddress.value?._id,
+      voucher_code: voucher.applied || undefined,
+      excluded_business_ids: excluded.length ? excluded : undefined,
+    });
+    placed.value = Array.isArray(res.data) ? res.data.length || 1 : 1;
+    clearVoucher();
+    await Promise.all([cartStore.getCartItems(), cartStore.fetchCartCount()]);
+    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ORDERS });
+    confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 }, colors: ["#FCD34D", "#EAB308", "#111827", "#10b981"] });
+  } catch (e) {
+    toast.error(e?.response?.data?.message || "Could not place your order. Please try again.");
+  } finally {
+    placing.value = false;
+  }
 };
 </script>
 
 <style scoped>
-.order-progress {
-  stroke-dasharray: 126;
-  stroke-dashoffset: 126;
-  animation: progress 1.5s ease-out infinite;
+.success-pop {
+  animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
-
-@keyframes pulse-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.4);
-    transform: scale(1);
-  }
-  50% {
-    box-shadow: 0 0 20px 10px rgba(255, 215, 0, 0.6);
-    transform: scale(1.05);
-  }
+@keyframes pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }
-
-.animate-pulse-glow {
-  animation: pulse-glow 1.5s infinite;
-}
-
-@keyframes progress {
-  0% {
-    stroke-dashoffset: 126;
-  }
-
-  100% {
-    stroke-dashoffset: 0;
-  }
+@media (prefers-reduced-motion: reduce) {
+  .success-pop { animation: none; }
 }
 </style>
-

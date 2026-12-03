@@ -6,7 +6,24 @@ const User = require('../users/user.model');
 const Review = require('../reviews/review.model');
 const RiderReview = require('../riders/rider-review.model');
 const { successResponse } = require('../../utils/api-response');
-const { OrderStatus } = require('../../common/enums');
+const { OrderStatus, UserRole } = require('../../common/enums');
+
+const sameId = (a, b) => !!a && !!b && String(a._id || a) === String(b._id || b);
+
+/** Business ids an order belongs to (orders have no business_id; it comes from the products). */
+async function orderBusinessIds(orderId) {
+  const items = await OrderItem.find({ order_id: orderId })
+    .populate({ path: 'product_id', select: 'business_id' })
+    .lean();
+  return items.map((i) => i.product_id?.business_id?.toString()).filter(Boolean);
+}
+
+/** Admin: any order. Shop staff: only orders containing their shop's products. */
+async function canManageOrder(user, orderId) {
+  if (user.role === UserRole.ADMIN) return true;
+  if (user.role !== UserRole.RESTAURANT_ADMIN || !user.business_id) return false;
+  return (await orderBusinessIds(orderId)).includes(String(user.business_id));
+}
 
 async function placeOrder(req, res, next) {
   try {
@@ -36,6 +53,12 @@ async function show(req, res, next) {
       // ...and where the order is going, to pin it on the map
       .populate({ path: 'address_id' });
     if (!order) return res.status(404).json({ message: 'Order not found' });
+
+    // Only the customer who placed it, that shop's staff, or the admin may see it
+    // (it carries the customer's address and the rider's phone + live location).
+    if (!sameId(order.user_id, req.user._id) && !(await canManageOrder(req.user, order._id))) {
+      return res.status(403).json({ message: 'You are not allowed to view this order' });
+    }
 
     const items = await OrderItem.find({ order_id: order._id }).populate('product_id');
     const orderObj = order.toJSON();
@@ -115,6 +138,11 @@ async function updateStatus(req, res, next) {
     if (!allowed.includes(req.body.status)) {
       return res.status(422).json({ message: `Status must be one of ${allowed.join(', ')}` });
     }
+    const exists = await Order.exists({ _id: req.params.id });
+    if (!exists) return res.status(404).json({ message: 'Order not found' });
+    if (!(await canManageOrder(req.user, req.params.id))) {
+      return res.status(403).json({ message: 'You are not allowed to update this order' });
+    }
     const order = await orderService.updateOrderStatus(req.params.id, req.body.status);
     if (!order) return res.status(404).json({ message: 'Order not found or update failed' });
     successResponse(res, order, 'Order status updated successfully');
@@ -193,7 +221,7 @@ async function getGroceryOrders(req, res, next) {
     const userIds = [...new Set(orders.map(o => o.user_id.toString()))];
 
     const users = await User.find({ _id: { $in: userIds } })
-      .select('name phone_no points household_id')
+      .select('name phone_no household_id')
       .populate({ path: 'household_id', select: 'address town_id', populate: { path: 'town_id', select: 'town_name' } });
 
     res.json(users);

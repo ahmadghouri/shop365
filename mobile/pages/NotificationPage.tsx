@@ -5,6 +5,8 @@ import { AppBackground } from "@/components/AppBackground";
 import { AppColors } from "@/components/reusable/colors";
 import { NotificationHeader } from "@/components/notifications/NotificationHeader";
 import { NotificationList } from "@/components/notifications/NotificationList";
+import { NotificationFilterChips } from "@/components/notifications/NotificationFilterChips";
+import { filterNotifications, type NotifFilter } from "@/components/notifications/notificationFilters";
 import {
   useNotificationStore,
   type Notification,
@@ -46,6 +48,8 @@ export function NotificationPage({
   const [refreshing, setRefreshing] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const pageRef = useRef(1);
+  const [filter, setFilter] = useState<NotifFilter>("all");
+  const visible = filterNotifications(notifications, filter);
 
   const loadPage = async (page: number, replace: boolean) => {
     setLoading(true);
@@ -123,6 +127,12 @@ export function NotificationPage({
           onMarkAllRead={handleMarkAllRead}
         />
 
+        <NotificationFilterChips
+          notifications={notifications}
+          value={filter}
+          onChange={setFilter}
+        />
+
         <ScrollView
           className={`flex-1 ${isSmall ? "px-3.5" : "px-5"}`}
           showsVerticalScrollIndicator={false}
@@ -146,9 +156,12 @@ export function NotificationPage({
           scrollEventThrottle={200}
         >
           <NotificationList
-            notifications={notifications}
+            notifications={visible}
             loading={loading}
             onItemPress={handleNotifPress}
+            filter={filter}
+            onRefresh={handleRefresh}
+            onShowAll={() => setFilter("all")}
           />
         </ScrollView>
       </SafeAreaView>

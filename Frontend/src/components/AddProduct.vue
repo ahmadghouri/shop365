@@ -311,7 +311,6 @@ import Table from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableHeader from "@tiptap/extension-table-header";
 import TableCell from "@tiptap/extension-table-cell";
-import { Icon } from "@iconify/vue";
 import {
   Bold,
   Italic,

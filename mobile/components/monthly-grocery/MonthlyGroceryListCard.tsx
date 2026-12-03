@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { MoreHorizontal, PackageOpen, ShoppingCart } from 'lucide-react-native';
 import { getMonthlyProductImage, type MonthlyGroceryCard } from '@/api/monthly-grocery/monthly-grocery.service';
@@ -29,16 +30,18 @@ export function MonthlyGroceryListCard({ card, onOpen, onMenu, onOrder }: Monthl
     const btnIconSize = isTiny ? 15 : isSmall ? 16 : 18;
     const menuBtnSize = isTiny ? 32 : isSmall ? 36 : 36;
 
-    // how many thumbnails can fit in a row without overflow
-    // available width = card width (screen - 2*listPadding) - 2*pad - (iconBox + gap)
+    // How many tiles fit in the row. Measured from the real row width (onLayout);
+    // before the first layout, estimate from the screen width.
+    const [rowWidth, setRowWidth] = useState(0);
     const listPadding = isTiny ? 14 : isSmall ? 16 : 20;
-    const cardWidth = width - listPadding * 2;
-    const thumbAreaWidth = cardWidth - pad * 2;
-    const maxThumbs = Math.max(1, Math.floor((thumbAreaWidth + thumbGap) / (thumbSize + thumbGap)));
+    const thumbAreaWidth = rowWidth || width - listPadding * 2 - pad * 2;
+    const slots = Math.max(1, Math.floor((thumbAreaWidth + thumbGap) / (thumbSize + thumbGap)));
 
     const total = cardTotal(card);
     const quantity = card.items.reduce((sum, item) => sum + item.quantity, 0);
-    const visibleItems = card.items.filter((item) => item.product_id).slice(0, maxThumbs);
+    const withProduct = card.items.filter((item) => item.product_id);
+    // When not everything fits, keep the last slot for the "+N" tile.
+    const visibleItems = withProduct.length > slots ? withProduct.slice(0, slots - 1) : withProduct;
     const remaining = Math.max(0, card.items.length - visibleItems.length);
 
     return (
@@ -74,7 +77,8 @@ export function MonthlyGroceryListCard({ card, onOpen, onMenu, onOrder }: Monthl
 
                 {visibleItems.length > 0 && (
                     <Pressable
-                        style={{ flexDirection: 'row', flexWrap: 'nowrap', marginTop: isTiny ? 10 : 14 }}
+                        style={{ flexDirection: 'row', flexWrap: 'nowrap', overflow: 'hidden', marginTop: isTiny ? 10 : 14 }}
+                        onLayout={(e) => setRowWidth(Math.floor(e.nativeEvent.layout.width))}
                         onPress={onOpen}
                     >
                         {visibleItems.map((item) => {
@@ -83,10 +87,14 @@ export function MonthlyGroceryListCard({ card, onOpen, onMenu, onOrder }: Monthl
                                 <View
                                     key={item._id}
                                     style={{ height: thumbSize, width: thumbSize, marginRight: thumbGap }}
-                                    className="items-center justify-center overflow-hidden rounded-2xl bg-slate-100"
+                                    className="items-center justify-center overflow-hidden rounded-2xl border border-slate-100 bg-white"
                                 >
                                     {uri ? (
-                                        <Image source={{ uri }} style={{ width: thumbSize, height: thumbSize }} resizeMode="contain" />
+                                        <Image
+                                            source={{ uri }}
+                                            style={{ width: thumbSize - 8, height: thumbSize - 8 }}
+                                            resizeMode="contain"
+                                        />
                                     ) : (
                                         <Text style={{ fontSize: isTiny ? 18 : 22 }}>🛒</Text>
                                     )}

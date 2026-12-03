@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, Pressable, Image } from 'react-native';
+import { View, Text, ScrollView, Pressable, Image, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronLeft } from 'lucide-react-native';
 import { AppBackground } from '@/components/AppBackground';
@@ -136,7 +136,9 @@ export function ProductDetailPage({
             imageUri,
             extras: selectedExtras,
             variant: selectedVariant,
-        });
+        }).catch((err: any) =>
+            Alert.alert('Could not add to cart', err?.response?.data?.message || 'Please try again.'),
+        );
     };
 
     const handleAddToCart = () => {

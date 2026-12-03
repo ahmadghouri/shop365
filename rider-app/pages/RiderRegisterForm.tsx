@@ -123,7 +123,8 @@ export function RiderRegisterForm({ onSubmitted, onBackToLogin }: Props) {
                 msg = 'Upload took too long. Check your internet and try again.';
             } else {
                 // Request never reached the server (wrong IP, firewall, no Wi-Fi)
-                msg = `Could not reach the server at ${API_BASE_URL}. Make sure the phone and PC are on the same Wi-Fi and the backend is running.`;
+                msg = 'No internet connection. Check your mobile data or Wi-Fi and try again.';
+                if (__DEV__) console.warn(`Server not reachable at ${API_BASE_URL}`);
             }
             console.warn('Rider application failed:', err?.message, err?.response?.status);
             Alert.alert('Submission failed', msg);

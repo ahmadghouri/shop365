@@ -28,7 +28,6 @@ const searchQuery = ref("");
 const imageError = ref("");
 const discount = ref(0);
 const showAddModal = ref(false);
-const showDeleteConfirm = ref(false);
 
 const form = ref({
   title: "",

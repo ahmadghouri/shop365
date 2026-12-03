@@ -82,15 +82,11 @@
             </div>
           </div>
 
-          <!-- Order + points chips -->
+          <!-- Orders chip -->
           <div class="flex flex-wrap items-center gap-2 mb-4">
             <Badge :variant="isTopThree(index) ? 'default' : 'secondary'" class="gap-1">
               <ShoppingBag class="h-3 w-3" />
               {{ user.orders_count }} Order{{ user.orders_count !== 1 ? "s" : "" }}
-            </Badge>
-            <Badge variant="outline" class="gap-1">
-              <Star class="h-3 w-3" />
-              {{ user.points || 0 }} pts
             </Badge>
           </div>
 
@@ -154,7 +150,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from "@/components/ui/alert-dialog";
-import { RefreshCw, Users, UserPlus, Trash2, Loader2, Search, Crown, ShoppingBag, Star, Calendar } from "lucide-vue-next";
+import { RefreshCw, Users, UserPlus, Trash2, Loader2, Search, Crown, ShoppingBag, Calendar } from "lucide-vue-next";
 
 const userStore = useUserStore();
 const sortOrder = ref("desc");

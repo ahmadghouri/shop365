@@ -3,11 +3,15 @@ import api from '@/api/client';
 export type CategoryProductsParams = {
     type?: string;
     search?: string;
+    /** Ask for one page (big categories have thousands of products). */
+    page?: number;
+    perPage?: number;
 };
 
 export type CategoryProductsResponse = {
     types: string[];
     products: any[];
+    pagination?: { page: number; per_page: number; total: number; last_page: number; has_more: boolean };
 };
 
 export async function getBusinesses() {
@@ -28,6 +32,8 @@ export async function getCategoryProducts(
         params: {
             type: params.type && params.type !== 'All' ? params.type : undefined,
             search: params.search?.trim() || undefined,
+            page: params.page,
+            per_page: params.page ? params.perPage ?? 20 : undefined,
         },
     });
     return response.data.data;

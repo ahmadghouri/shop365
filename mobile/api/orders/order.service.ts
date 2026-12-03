@@ -19,7 +19,11 @@ export type OrderItemDetail = {
         business_id?: string | { _id?: string; name?: string };
     };
     quantity: number;
+    /** Unit price charged (chosen size + extras). */
     price: number;
+    /** Size the customer picked, if the product has sizes. */
+    variant?: { id?: string; name?: string; price?: number } | null;
+    extras?: { id?: string; name?: string; price?: number }[];
 };
 
 export type OrderRider = {

@@ -15,6 +15,11 @@ module.exports = ({ config }) => ({
   },
   ios: {
     ...config.ios,
+    // Keep sharing the rider's location with the customer when the screen is off.
+    infoPlist: {
+      ...config.ios?.infoPlist,
+      UIBackgroundModes: ['location', 'remote-notification'],
+    },
     config: {
       ...config.ios?.config,
       googleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_IOS_KEY,
@@ -27,7 +32,15 @@ module.exports = ({ config }) => ({
       {
         locationWhenInUsePermission:
           'Rider App uses your location to guide you to the customer and share your position with them during a delivery.',
+        locationAlwaysAndWhenInUsePermission:
+          'Rider App keeps sharing your location with the customer during a delivery, even when the screen is off.',
+        // Android: a "delivery in progress" notification keeps tracking alive in the background.
+        isAndroidBackgroundLocationEnabled: true,
+        isAndroidForegroundServiceEnabled: true,
+        isIosBackgroundLocationEnabled: true,
       },
     ],
+    // New-order alerts (sound + banner)
+    'expo-notifications',
   ],
 });

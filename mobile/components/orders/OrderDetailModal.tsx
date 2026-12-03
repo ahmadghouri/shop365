@@ -67,11 +67,13 @@ export function OrderDetailModal({ orderId, onClose }: Props) {
                                             {vendor}
                                         </Text>
                                         {items.map((item, i) => {
-                                            const imgUrl = item.product_id?.image_url
-                                                ? (/^https?:\/\//.test(item.product_id.image_url)
-                                                    ? item.product_id.image_url
-                                                    : `${API_BASE_URL}/uploads/${item.product_id.image_url}`)
-                                                : null;
+                                            // image_url is usually "/uploads/x.jpg" already — don't add /uploads twice.
+                                            const raw = item.product_id?.image_url || '';
+                                            const imgUrl = !raw
+                                                ? null
+                                                : /^https?:\/\//.test(raw)
+                                                    ? raw
+                                                    : `${API_BASE_URL}${raw.startsWith('/') ? raw : `/uploads/${raw}`}`;
                                             return (
                                                 <View key={item._id ?? i} className="flex-row items-center justify-between py-3 border-b border-slate-100">
                                                     <View className="flex-row items-center flex-1">
@@ -85,6 +87,11 @@ export function OrderDetailModal({ orderId, onClose }: Props) {
                                                             <Text className="text-sm font-lufga-semibold text-slate-900" numberOfLines={1}>
                                                                 {item.product_id?.title || 'Product'}
                                                             </Text>
+                                                            {(item.variant?.name || (item.extras?.length ?? 0) > 0) && (
+                                                                <Text className="text-xs font-lufga-semibold text-amber-700" numberOfLines={1}>
+                                                                    {[item.variant?.name, ...(item.extras || []).map((e) => `+ ${e.name}`)].filter(Boolean).join(' · ')}
+                                                                </Text>
+                                                            )}
                                                             <Text className="text-xs font-lufga text-slate-400">
                                                                 Rs {item.price?.toLocaleString()} × {item.quantity}
                                                             </Text>

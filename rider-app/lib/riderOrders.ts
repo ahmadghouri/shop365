@@ -11,6 +11,8 @@ export type RiderOrderPlace = {
     name?: string;
     label?: string;
     address?: string;
+    /** Shop phone (pickup only). */
+    phone_no?: string;
     latitude: number | null;
     longitude: number | null;
 };
@@ -20,8 +22,13 @@ export type RiderOrder = {
     total_price: number;
     delivery_fee: number;
     status: string;
+    /** Before pickup: 'accepted' (heading to shop) / 'at_shop'. */
+    rider_stage?: 'accepted' | 'at_shop' | null;
+    /** true = this rider's order; false = waiting in the open pool. */
+    mine?: boolean;
     createdAt: string;
     user: { _id?: string; name?: string; phone_no?: string; address?: string };
+    status_history?: { status: string; at: string }[];
     /** The business to collect from (location may be missing). */
     pickup?: RiderOrderPlace | null;
     /** The customer's delivery address (coordinates may be missing). */
@@ -34,7 +41,26 @@ export async function sendRiderLocation(latitude: number, longitude: number) {
     await api.post('/rider/location', { latitude, longitude });
 }
 
-export type RiderOrderStatus = 'picked_up' | 'out_for_delivery' | 'delivered';
+/** Rider steps: accepted → arrived_at_shop → picked_up → out_for_delivery → delivered */
+export type RiderOrderStatus =
+    | 'accepted'
+    | 'arrived_at_shop'
+    | 'picked_up'
+    | 'out_for_delivery'
+    | 'delivered';
+
+/** Order statuses before the rider has collected it from the shop. */
+export const BEFORE_PICKUP = ['pending', 'confirmed', 'preparing'];
+
+/** Go on / off duty (saved on the server: offline riders get no new orders). */
+export async function setRiderOnline(online: boolean) {
+    await api.put('/rider/online', { online });
+}
+
+/** Register (or clear, with '') this phone's Expo push token. */
+export async function saveRiderPushToken(token: string) {
+    await api.put('/rider/push-token', { token });
+}
 
 async function fetchRiderOrders(): Promise<RiderOrder[]> {
     const res = await api.get<{ data: RiderOrder[] }>('/rider/orders');
@@ -50,12 +76,12 @@ export function useRiderOrders() {
     return useQuery<RiderOrder[]>({
         queryKey: ['riderOrders'],
         queryFn: fetchRiderOrders,
-        // No polling: orders reload on pull-to-refresh, after the rider
-        // accepts/updates an order, and when the app comes back to the
-        // foreground.
-        refetchInterval: false,
+        // Live: the server pushes "orders changed" over the socket (see
+        // useRiderRealtime). A slow poll is only a safety net in case the
+        // socket drops without noticing.
+        refetchInterval: 60_000,
         refetchOnWindowFocus: false,
-        staleTime: 60_000,
+        staleTime: 15_000,
     });
 }
 

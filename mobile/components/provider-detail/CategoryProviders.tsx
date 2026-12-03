@@ -11,13 +11,13 @@ import { useProvidersByCategory } from '@/api/provider/useProviderDetail';
 import { API_BASE_URL } from '@/api/client';
 
 // Business logos may be a full URL (seeded/hosted) or a stored filename served
-// from /storage. Handle both — same as the provider detail page.
+// from /uploads. Handle both — same as the provider detail page.
 function businessImageUri(biz: any): string | undefined {
-    const path = biz?.image || biz?.image_url;
+    const path = biz?.image_url || biz?.image;
     if (!path) return undefined;
     if (/^https?:\/\//.test(path)) return path;
     if (path.startsWith('/')) return `${API_BASE_URL}${path}`;
-    return `${API_BASE_URL}/storage/${path}`;
+    return `${API_BASE_URL}/uploads/${path}`;
 }
 
 type CategoryProvidersProps = {

@@ -8,7 +8,6 @@ import EmptyState from "@/components/dashboard/EmptyState.vue";
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -40,7 +39,7 @@ const formatDate = (dateString) => {
 const viewProductDetails = (name, businessId) => {
   try {
     const encodedName = encodeURIComponent(name);
-    router.push(`/business/${businessId}/${encodedName}`);
+    router.push(`/admin/businesses/${businessId}/${encodedName}`);
   } catch (error) {
     console.error("Error navigating to products page:", error);
   }

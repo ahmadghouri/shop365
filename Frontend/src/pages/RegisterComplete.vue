@@ -116,7 +116,7 @@ const addDetailsMutation = useMutation({
     if (route.query.fromCart === "true" || cartStore.cartItems.length > 0) {
       router.push("/home/cart");
     } else {
-      router.push("/home/categories");
+      router.push("/home");
     }
   },
   onError: (error) => {

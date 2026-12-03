@@ -4,26 +4,30 @@ import { orderApi } from "@/api/modules/order.api";
 import { queryClient } from "@/api/queries/query-client";
 import { QUERY_KEYS } from "@/api/queries/query-keys";
 
+// Guest mode simply means "no auth token" - never a stored flag that can go stale.
+const isGuest = () => !localStorage.getItem("token");
+const isGuestRow = (row) => String(row?.id || "").startsWith("guest_");
+// Same product with a different size / extras is a separate cart line (matches the backend).
+const lineKey = (i) => [i.product_id, i.variant?.id || "", (i.extras || []).map((e) => e.id).sort().join(",")].join("|");
+// What the server cart accepts; `product` is only kept locally to render guest rows.
+const toServer = ({ product_id, quantity, variant, extras }) => ({ product_id, quantity, variant, extras: extras || [] });
+
 export const useCartStore = defineStore("cart", {
   state: () => ({
     cartItems: [],
     cartCount: 0,
-    voucherDiscount: 0,
-    voucherCode: null,
-    isGuest: false,
   }),
   persist: true,
   actions: {
     async addItem(cartItem) {
-      if (this.isGuest) {
-        const existing = this.cartItems.find((i) => i.product_id === cartItem.product_id);
+      if (isGuest()) {
+        const existing = this.cartItems.find((i) => lineKey(i) === lineKey(cartItem));
         if (existing) {
           existing.quantity += cartItem.quantity;
         } else {
           this.cartItems.push({
             id: `guest_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-            product_id: cartItem.product_id,
-            quantity: cartItem.quantity,
+            ...toServer(cartItem),
             product: cartItem.product,
           });
         }
@@ -32,7 +36,7 @@ export const useCartStore = defineStore("cart", {
       }
 
       try {
-        await cartApi.add(cartItem);
+        await cartApi.add(toServer(cartItem));
         await this.fetchCartCount();
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.CART });
       } catch (error) {
@@ -42,7 +46,7 @@ export const useCartStore = defineStore("cart", {
     },
 
     async getCartItems() {
-      if (this.isGuest) return;
+      if (isGuest()) return;
       try {
         const data = await queryClient.fetchQuery({
           queryKey: QUERY_KEYS.CART,
@@ -56,7 +60,7 @@ export const useCartStore = defineStore("cart", {
     },
 
     async removeItem(id) {
-      if (this.isGuest) {
+      if (isGuest()) {
         this.cartItems = this.cartItems.filter((i) => i.id !== id);
         this.cartCount = this.cartItems.reduce((s, i) => s + i.quantity, 0);
         return;
@@ -72,7 +76,7 @@ export const useCartStore = defineStore("cart", {
     },
 
     async updateItemQuantity(id, quantity) {
-      if (this.isGuest) {
+      if (isGuest()) {
         const item = this.cartItems.find((i) => i.id === id);
         if (item) item.quantity = quantity;
         this.cartCount = this.cartItems.reduce((s, i) => s + i.quantity, 0);
@@ -89,7 +93,7 @@ export const useCartStore = defineStore("cart", {
     },
 
     async fetchCartCount() {
-      if (this.isGuest) {
+      if (isGuest()) {
         this.cartCount = this.cartItems.reduce((s, i) => s + i.quantity, 0);
         return;
       }
@@ -102,17 +106,6 @@ export const useCartStore = defineStore("cart", {
         this.cartCount = data;
       } catch (error) {
         console.error("Failed to fetch cart count:", error);
-      }
-    },
-
-    async applyVoucher(voucherCode) {
-      try {
-        const response = await cartApi.applyVoucher({ voucher_code: voucherCode });
-        this.voucherDiscount = response.data.discount || 0;
-        this.voucherCode = voucherCode;
-        return response.data;
-      } catch (error) {
-        throw error;
       }
     },
 
@@ -129,30 +122,18 @@ export const useCartStore = defineStore("cart", {
     },
 
     async migrateGuestCart() {
-      if (!this.isGuest || this.cartItems.length === 0) return;
-      for (const item of this.cartItems) {
+      // Called right after login: push items added while logged out to the server cart.
+      for (const item of this.cartItems.filter(isGuestRow)) {
         try {
-          await cartApi.add({ product_id: item.product_id, quantity: item.quantity });
+          await cartApi.add(toServer(item));
         } catch (error) {
           console.error("Failed to migrate item:", error);
         }
       }
       this.cartItems = [];
-      this.cartCount = 0;
-      this.isGuest = false;
       await this.fetchCartCount();
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.CART });
     },
 
-    setGuestMode(isGuest) {
-      this.isGuest = isGuest;
-    },
-
-    clearCart() {
-      this.cartItems = [];
-      this.cartCount = 0;
-      this.voucherDiscount = 0;
-      this.voucherCode = null;
-    },
   },
 });

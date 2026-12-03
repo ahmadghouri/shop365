@@ -73,7 +73,7 @@
 <script setup>
 import { internshipApi } from "@/api/modules/internship.api";
 import { ref, computed } from 'vue'
-import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useQuery } from "@tanstack/vue-query";
 import { QUERY_KEYS } from "@/api/queries/query-keys";
 import PageHeader from "@/components/dashboard/PageHeader.vue";
 import StatCard from "@/components/dashboard/StatCard.vue";
@@ -82,9 +82,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { User, Mail, Phone, ExternalLink, GraduationCap, Search } from "lucide-vue-next";
-
-const queryClient = useQueryClient();
+import { Mail, Phone, ExternalLink, GraduationCap, Search } from "lucide-vue-next";
 
 const { data: applicationsData, isLoading: loading } = useQuery({
   queryKey: QUERY_KEYS.INTERNSHIP_APPS,
@@ -110,21 +108,4 @@ const withPortfolioCount = computed(
   () => applications.value.filter((a) => a.portfolio_url).length,
 );
 
-const showDeleteConfirmation = ref(false)
-const selectedApplicationId = ref(null)
-
-const confirmDelete = (id) => {
-  selectedApplicationId.value = id
-  showDeleteConfirmation.value = true
-}
-
-const executeDelete = async () => {
-  try {
-    await axios.delete(`/api/internship-applications/${selectedApplicationId.value}`)
-    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.INTERNSHIP_APPS });
-    showDeleteConfirmation.value = false
-  } catch (error) {
-    console.error('Failed to delete application', error)
-  }
-}
 </script>

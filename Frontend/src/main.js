@@ -8,16 +8,10 @@ import { queryClient } from "./api/queries/query-client.js";
 import router from "./routes/routes.js";
 import Toast from "vue3-toastify";
 import "vue3-toastify/dist/index.css";
-import "./style.css";
-import { library } from "@fortawesome/fontawesome-svg-core";
-import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
-import { faUserSecret } from "@fortawesome/free-solid-svg-icons";
 import cordovaApp from "./main-cordova.js";
-import "./echo.config.js";
 import { useAuthStore } from "./stores/authStore.js";
 
 const initVueApp = () => {
-  library.add(faUserSecret);
   const app = createApp(App);
 
   const pinia = createPinia();
@@ -29,8 +23,6 @@ const initVueApp = () => {
     position: "top-right",
   });
 
-  app.component("font-awesome-icon", FontAwesomeIcon);
-
   app.mount("#app");
 
   useAuthStore().initializeStore();
@@ -41,10 +33,6 @@ function onDeviceReady() {
 
   if (typeof window.cordova !== "undefined") {
     window.cordovaApp = new cordovaApp();
-
-    // if (window.document.hidden) {
-    //   console.log("application hidden", window);
-    // }
   }
 
   try {

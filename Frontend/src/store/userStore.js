@@ -1,10 +1,8 @@
 import { defineStore } from "pinia";
 import { userApi } from "@/api/modules/user.api";
-import { authApi } from "@/api/modules/auth.api";
 import { businessApi } from "@/api/modules/business.api";
 import { orderApi } from "@/api/modules/order.api";
 import { queryClient } from "@/api/queries/query-client";
-import { QUERY_KEYS } from "@/api/queries/query-keys";
 
 export const useUserStore = defineStore("user", {
   state: () => ({
@@ -17,7 +15,6 @@ export const useUserStore = defineStore("user", {
     currentPage: 1,
     lastPage: 1,
     perPage: 10,
-    points: 0,
     loading: false,
     error: null,
   }),
@@ -61,29 +58,6 @@ export const useUserStore = defineStore("user", {
         queryClient.invalidateQueries({ queryKey: ["adminUsers"] });
       } catch (error) {
         console.error(error);
-      }
-    },
-
-    async updateUser(id, updatedData) {
-      try {
-        await userApi.update(id, updatedData);
-        this.user = { ...this.user, ...updatedData };
-      } catch (error) {
-        console.error("Error updating user:", error);
-      }
-    },
-
-    async getSingleProfile() {
-      try {
-        const data = await queryClient.fetchQuery({
-          queryKey: QUERY_KEYS.PROFILE,
-          queryFn: () => authApi.profile().then((r) => r.data.data),
-        });
-        this.user = data.user;
-        this.user.household = data.household;
-        this.user.town = data.town;
-      } catch (error) {
-        console.error("Failed to get profile:", error);
       }
     },
 

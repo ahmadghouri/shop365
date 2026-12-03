@@ -22,6 +22,10 @@ const riderSchema = new mongoose.Schema({
   status: { type: String, enum: ['active', 'inactive'], default: 'active' },
   // Set when a rider is removed; a soft-deleted rider can no longer log in.
   deleted_at: { type: Date, default: null },
+  // On duty? Offline riders get no new orders (no pool, can't be assigned).
+  is_online: { type: Boolean, default: true },
+  // Expo push token of the rider app (new-order alerts while in background).
+  expo_push_token: { type: String, default: null },
   // Last known GPS position, updated live while the rider is on a delivery.
   location: {
     latitude: { type: Number, default: null },
@@ -34,6 +38,7 @@ riderSchema.set('toJSON', {
   transform: (doc, ret) => {
     delete ret.__v;
     delete ret.password;
+    delete ret.expo_push_token;
     return ret;
   },
 });

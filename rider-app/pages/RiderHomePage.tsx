@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
-    AppState,
     Image,
     Linking,
     Pressable,
@@ -11,18 +10,22 @@ import {
     Text,
     View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
     Bell,
+    BellOff,
     Bike,
     Car,
     ChevronRight,
     Clock,
+    MapPinOff,
     Navigation,
     Package,
     Phone,
     Power,
     ShoppingBag,
+    Store,
     Wallet,
 } from 'lucide-react-native';
 import { AppBackground } from '@/components/AppBackground';
@@ -38,23 +41,47 @@ import { RiderProfilePage } from '@/pages/RiderProfilePage';
 import { useLiveLocation } from '@/lib/useLiveLocation';
 import { CancelDeliveryModal } from '@/components/CancelDeliveryModal';
 import {
+    BEFORE_PICKUP,
+    setRiderOnline,
     useCancelDelivery,
     useRiderOrders,
     useUpdateRiderOrderStatus,
     type RiderOrder,
     type RiderOrderStatus,
 } from '@/lib/riderOrders';
+import { useRiderRealtime } from '@/lib/useRiderRealtime';
+import { loadAlertSound, prepareAlerts, registerPushToken, setAlertSound } from '@/lib/alerts';
+import { startDeliveryTracking, stopDeliveryTracking, type TrackingMode } from '@/lib/deliveryTracking';
 
-const NEXT_ACTION: Record<string, { label: string; status: RiderOrderStatus } | undefined> = {
-    pending: { label: 'Accept Order', status: 'picked_up' },
-    confirmed: { label: 'Mark Picked Up', status: 'picked_up' },
-    preparing: { label: 'Mark Picked Up', status: 'picked_up' },
-    picked_up: { label: 'Start Delivery', status: 'out_for_delivery' },
-    out_for_delivery: { label: 'Mark Delivered', status: 'delivered' },
-};
+const SKIPPED_KEY = 'rider_skipped_orders';
 
-const INCOMING = ['pending', 'confirmed', 'preparing'];
-const ONGOING = ['picked_up', 'out_for_delivery'];
+/**
+ * The rider's next step on one of their own orders:
+ * accepted → Arrived at shop → Picked up → Start delivery → Delivered
+ */
+export function nextAction(order: RiderOrder): { label: string; status: RiderOrderStatus } | undefined {
+    if (BEFORE_PICKUP.includes(order.status)) {
+        return order.rider_stage === 'at_shop'
+            ? { label: 'Picked Up', status: 'picked_up' }
+            : { label: 'Arrived at Shop', status: 'arrived_at_shop' };
+    }
+    if (order.status === 'picked_up') return { label: 'Start Delivery', status: 'out_for_delivery' };
+    if (order.status === 'out_for_delivery') return { label: 'Mark Delivered', status: 'delivered' };
+    return undefined;
+}
+
+/** Heading to / waiting at the shop (not collected yet). */
+const beforePickup = (o: RiderOrder) => BEFORE_PICKUP.includes(o.status);
+
+/** Open Google Maps directions to a place (coordinates, else the address text). */
+function navigateTo(place?: { latitude: number | null; longitude: number | null; address?: string } | null) {
+    const dest =
+        place && typeof place.latitude === 'number' && typeof place.longitude === 'number'
+            ? `${place.latitude},${place.longitude}`
+            : encodeURIComponent(place?.address || '');
+    if (!dest) return;
+    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=two-wheeler`);
+}
 
 function money(n: number) {
     return `Rs ${Number(n || 0).toLocaleString()}`;
@@ -86,37 +113,83 @@ function itemSummary(order: RiderOrder) {
 
 export function RiderHomePage() {
     const rider = useAuthStore((s) => s.rider);
-    const logout = useAuthStore((s) => s.logout);
-    const [online, setOnline] = useState(true);
+    const token = useAuthStore((s) => s.token);
+    const updateRider = useAuthStore((s) => s.updateRider);
+    // On duty is saved on the server (offline riders get no new orders).
+    const online = rider?.is_online !== false;
+    const [togglingOnline, setTogglingOnline] = useState(false);
     // Order whose in-app delivery map is open (null = home screen).
     const [mapOrderId, setMapOrderId] = useState<string | null>(null);
     // Order the rider is dropping (cancel-delivery sheet open).
     const [cancelOrder, setCancelOrder] = useState<RiderOrder | null>(null);
     const cancelDelivery = useCancelDelivery();
     const [tab, setTab] = useState<TabKey>('home');
-    // Requests this rider chose to skip (hidden only on this phone).
+    // Requests this rider chose to skip (kept on this phone across restarts).
     const [skipped, setSkipped] = useState<string[]>([]);
+    const [soundOn, setSoundOn] = useState(true);
+    const [trackingMode, setTrackingMode] = useState<TrackingMode | null>(null);
 
     const { data: orders = [], isLoading, isError, refetch, isRefetching } = useRiderOrders();
     const updateStatus = useUpdateRiderOrderStatus();
 
-    // No polling — reload once whenever the rider returns to the app.
+    // Live updates + new-order alerts.
+    useRiderRealtime(token);
     useEffect(() => {
-        const sub = AppState.addEventListener('change', (state) => {
-            if (state === 'active') refetch();
+        loadAlertSound().then(setSoundOn);
+        prepareAlerts().then((granted) => {
+            if (granted) registerPushToken();
         });
-        return () => sub.remove();
-    }, [refetch]);
+        AsyncStorage.getItem(SKIPPED_KEY).then((raw) => {
+            if (raw) setSkipped(JSON.parse(raw));
+        });
+    }, []);
 
+    const toggleSound = () => {
+        const next = !soundOn;
+        setSoundOn(next);
+        setAlertSound(next);
+    };
+
+    const toggleOnline = async () => {
+        const next = !online;
+        setTogglingOnline(true);
+        try {
+            await setRiderOnline(next);
+            await updateRider({ is_online: next });
+            refetch();
+        } catch (err: any) {
+            Alert.alert('Could not change status', err?.response?.data?.message || 'Please try again.');
+        } finally {
+            setTogglingOnline(false);
+        }
+    };
+
+    // Open requests (pool) vs this rider's own orders.
     const incoming = useMemo(
-        () => orders.filter((o) => INCOMING.includes(o.status) && !skipped.includes(o._id)),
+        () => orders.filter((o) => !o.mine && beforePickup(o) && !skipped.includes(o._id)),
         [orders, skipped]
     );
-    const ongoing = useMemo(() => orders.filter((o) => ONGOING.includes(o.status)), [orders]);
+    const ongoing = useMemo(() => orders.filter((o) => o.mine), [orders]);
     const cashToCollect = useMemo(
         () => ongoing.reduce((sum, o) => sum + (o.total_price || 0), 0),
         [ongoing]
     );
+
+    // Forget skips for orders that are gone, so the saved list stays small.
+    useEffect(() => {
+        if (isLoading || !skipped.length) return;
+        const kept = skipped.filter((id) => orders.some((o) => o._id === id));
+        if (kept.length !== skipped.length) {
+            setSkipped(kept);
+            AsyncStorage.setItem(SKIPPED_KEY, JSON.stringify(kept));
+        }
+    }, [orders, isLoading, skipped]);
+
+    const skip = (order: RiderOrder) => {
+        const next = [...skipped, order._id];
+        setSkipped(next);
+        AsyncStorage.setItem(SKIPPED_KEY, JSON.stringify(next));
+    };
 
     const setStatus = (order: RiderOrder, status: RiderOrderStatus, onSuccess?: () => void) => {
         updateStatus.mutate(
@@ -132,10 +205,11 @@ export function RiderHomePage() {
         );
     };
 
-    // Accept a request. The backend refuses if the rider already has a delivery.
+    // Accept a request: the rider heads to the shop (the order isn't picked up
+    // yet). The backend refuses if they already have one or someone was faster.
     const accept = (order: RiderOrder) => {
         updateStatus.mutate(
-            { orderId: order._id, status: 'picked_up' },
+            { orderId: order._id, status: 'accepted' },
             {
                 onError: (err: any) => {
                     Alert.alert(
@@ -149,7 +223,7 @@ export function RiderHomePage() {
     };
 
     const advance = (order: RiderOrder) => {
-        const action = NEXT_ACTION[order.status];
+        const action = nextAction(order);
         if (!action) return;
         if (action.status === 'delivered') {
             Alert.alert(
@@ -173,23 +247,34 @@ export function RiderHomePage() {
 
     const mapOrder = mapOrderId ? orders.find((o) => o._id === mapOrderId) : undefined;
 
-    // Once a delivery has started ("Start Delivery"), keep sharing the rider's
-    // GPS with the customer even when the map isn't open. The map page runs
-    // its own tracker, so this one pauses while the map is showing.
-    const deliveryInProgress = ongoing.some((o) => o.status === 'out_for_delivery');
-    useLiveLocation(deliveryInProgress && !mapOrder);
+    // From the moment an order is accepted, share the rider's GPS — in the
+    // background too (screen off), so the customer's tracking keeps moving.
+    const hasOrder = ongoing.length > 0;
+    useEffect(() => {
+        if (!hasOrder) {
+            stopDeliveryTracking();
+            setTrackingMode(null);
+            return;
+        }
+        startDeliveryTracking()
+            .then(setTrackingMode)
+            .catch(() => setTrackingMode('foreground'));
+    }, [hasOrder]);
+    // Fallback when only "while using the app" was allowed: track while open.
+    // (The map page runs its own tracker, so this one pauses while it shows.)
+    useLiveLocation(hasOrder && trackingMode === 'foreground' && !mapOrder);
 
     const submitCancel = (reason: string) => {
         if (!cancelOrder) return;
         cancelDelivery.mutate(
             { orderId: cancelOrder._id, reason },
             {
-                onSuccess: () => {
+                onSuccess: (res: any) => {
                     setCancelOrder(null);
                     setMapOrderId(null);
                     Alert.alert(
                         'Delivery cancelled',
-                        'The restaurant has been notified and will arrange the order.'
+                        res?.message || 'The restaurant has been notified and will arrange the order.'
                     );
                 },
             }
@@ -216,29 +301,17 @@ export function RiderHomePage() {
 
     const VehicleIcon = rider?.vehicle_type === 'car' ? Car : Bike;
 
-    const notReady = (
-        <View
-            className="flex-1 items-center justify-center px-8"
-            style={{ paddingBottom: BOTTOM_NAV_SPACE }}
-        >
-            <View className="h-20 w-20 items-center justify-center rounded-full bg-amber-50">
-                <Clock size={32} color="#b77900" />
-            </View>
-            <Text className="mt-4 text-lg font-bold text-slate-900">Coming soon</Text>
-            <Text className="mt-1 text-center text-sm text-slate-500">
-                This section isn&apos;t built yet.
-            </Text>
-        </View>
-    );
-
     if (mapOrder) {
         return (
             <>
                 <DeliveryMapPage
                     order={mapOrder}
                     busy={updateStatus.isPending}
+                    action={nextAction(mapOrder)}
+                    // Background tracking already reports; the map only shows the position.
+                    reportLocation={trackingMode !== 'background'}
                     onBack={() => setMapOrderId(null)}
-                    onMarkDelivered={() => advance(mapOrder)}
+                    onAction={() => advance(mapOrder)}
                     onCancelDelivery={() => setCancelOrder(mapOrder)}
                 />
                 {cancelSheet}
@@ -286,8 +359,13 @@ export function RiderHomePage() {
                                     {rider?.name || 'Rider'}
                                 </Text>
                             </View>
-                            <Pressable className="h-12 w-12 items-center justify-center overflow-hidden rounded-full border-[1.5px] border-white bg-white/60 active:opacity-70">
-                                <Bell size={20} color="#171717" />
+                            {/* New-order alert sound on / off */}
+                            <Pressable
+                                onPress={toggleSound}
+                                accessibilityLabel={soundOn ? 'Mute new-order sound' : 'Turn on new-order sound'}
+                                className="h-12 w-12 items-center justify-center overflow-hidden rounded-full border-[1.5px] border-white bg-white/60 active:opacity-70"
+                            >
+                                {soundOn ? <Bell size={20} color="#171717" /> : <BellOff size={20} color="#94a3b8" />}
                             </Pressable>
                         </View>
 
@@ -312,10 +390,16 @@ export function RiderHomePage() {
                                                 </Text>
                                             </View>
                                             <Pressable
-                                                onPress={() => setOnline(false)}
+                                                onPress={toggleOnline}
+                                                disabled={togglingOnline}
+                                                accessibilityLabel="Go offline"
                                                 className="h-16 w-16 items-center justify-center rounded-full bg-slate-950 active:opacity-80"
                                             >
-                                                <Power size={26} color="#EAB308" />
+                                                {togglingOnline ? (
+                                                    <ActivityIndicator color="#EAB308" />
+                                                ) : (
+                                                    <Power size={26} color="#EAB308" />
+                                                )}
                                             </Pressable>
                                         </View>
                                         <View className="mt-4 flex-row items-center self-start rounded-full bg-white/50 px-3 py-1.5">
@@ -347,20 +431,51 @@ export function RiderHomePage() {
                                     </View>
                                     <Pressable
                                         className="mt-4 active:opacity-80"
-                                        onPress={() => setOnline(true)}
+                                        onPress={toggleOnline}
+                                        disabled={togglingOnline}
                                     >
                                         <GradientPill className="h-12 rounded-full">
                                             <View className="flex-1 flex-row items-center justify-center">
-                                                <Power size={18} color="#171717" />
-                                                <Text className="ml-2 text-base font-bold text-slate-950">
-                                                    Go Online
-                                                </Text>
+                                                {togglingOnline ? (
+                                                    <ActivityIndicator color="#171717" />
+                                                ) : (
+                                                    <>
+                                                        <Power size={18} color="#171717" />
+                                                        <Text className="ml-2 text-base font-bold text-slate-950">
+                                                            Go Online
+                                                        </Text>
+                                                    </>
+                                                )}
                                             </View>
                                         </GradientPill>
                                     </Pressable>
                                 </GlassCard>
                             )}
                         </View>
+
+                        {/* Location isn't fully shared during a delivery → say how to fix it */}
+                        {hasOrder && (trackingMode === 'denied' || trackingMode === 'foreground') ? (
+                            <Pressable onPress={() => Linking.openSettings()} className="mx-5 mt-4 active:opacity-80">
+                                <View className="flex-row items-center rounded-[22px] border border-red-200 bg-red-50 p-4">
+                                    <View className="h-10 w-10 items-center justify-center rounded-full bg-red-100">
+                                        <MapPinOff size={18} color="#dc2626" />
+                                    </View>
+                                    <View className="ml-3 flex-1">
+                                        <Text className="text-sm font-bold text-red-700">
+                                            {trackingMode === 'denied'
+                                                ? 'Location is off'
+                                                : 'Location stops when the screen is off'}
+                                        </Text>
+                                        <Text className="text-xs text-red-600">
+                                            {trackingMode === 'denied'
+                                                ? 'The customer can’t see you. Tap to allow location.'
+                                                : 'Tap and choose “Allow all the time” so the customer can track you.'}
+                                        </Text>
+                                    </View>
+                                    <ChevronRight size={18} color="#dc2626" />
+                                </View>
+                            </Pressable>
+                        ) : null}
 
                         {/* Stats */}
                         <View className="mx-5 mt-4 flex-row gap-3">
@@ -437,7 +552,7 @@ export function RiderHomePage() {
                                                     order={order}
                                                     busy={updateStatus.isPending}
                                                     onAccept={() => accept(order)}
-                                                    onSkip={() => setSkipped((s) => [...s, order._id])}
+                                                    onSkip={() => skip(order)}
                                                 />
                                             ))}
                                         </>
@@ -476,10 +591,8 @@ export function RiderHomePage() {
                     />
                 ) : tab === 'wallet' ? (
                     <RiderWalletPage />
-                ) : tab === 'profile' ? (
-                    <RiderProfilePage />
                 ) : (
-                    notReady
+                    <RiderProfilePage />
                 )}
 
                 {cancelSheet}
@@ -534,6 +647,9 @@ function RouteBlock({ order }: { order: RiderOrder }) {
                 <View className="ml-2 flex-1 pb-3">
                     <Text className="text-[11px] uppercase tracking-wider text-slate-400">Pickup</Text>
                     <Text className="text-sm font-semibold text-slate-900" numberOfLines={1}>
+                        {order.pickup?.name || 'Shop'}
+                    </Text>
+                    <Text className="text-xs text-slate-500" numberOfLines={1}>
                         {itemSummary(order)}
                     </Text>
                 </View>
@@ -631,14 +747,25 @@ function OngoingCard({
     onOpenMap: () => void;
     onCancel: () => void;
 }) {
-    const action = NEXT_ACTION[order.status];
+    const action = nextAction(order);
+    const atShopStage = beforePickup(order);
+    // Before pickup the rider deals with the shop; after, with the customer.
+    const phone = atShopStage ? order.pickup?.phone_no : order.user?.phone_no;
     return (
         <GlassCard className="mx-5 mb-3 rounded-[28px] p-5">
             <View className="flex-row items-center justify-between">
                 <Text className="text-base font-bold text-slate-950">
                     #{order._id.slice(-6).toUpperCase()}
                 </Text>
-                <StatusBadge status={order.status} />
+                {atShopStage ? (
+                    <View className="rounded-full bg-amber-100 px-3 py-1">
+                        <Text className="text-xs font-bold text-amber-800">
+                            {order.rider_stage === 'at_shop' ? 'At the shop' : 'Going to shop'}
+                        </Text>
+                    </View>
+                ) : (
+                    <StatusBadge status={order.status} />
+                )}
             </View>
 
             <RouteBlock order={order} />
@@ -652,21 +779,24 @@ function OngoingCard({
             </View>
 
             <View className="mt-4 flex-row items-center gap-2">
-                {order.user?.phone_no ? (
+                {phone ? (
                     <Pressable
-                        onPress={() => Linking.openURL(`tel:${order.user.phone_no}`)}
+                        onPress={() => Linking.openURL(`tel:${phone}`)}
+                        accessibilityLabel={atShopStage ? 'Call shop' : 'Call customer'}
                         className="h-12 w-12 items-center justify-center rounded-full border-[1.5px] border-white bg-white/70 active:opacity-70"
                     >
                         <Phone size={18} color="#b77900" />
                     </Pressable>
                 ) : null}
-                {/* In-app delivery map */}
+                {/* Before pickup: directions to the shop. After: in-app delivery map. */}
                 <Pressable
-                    onPress={onOpenMap}
+                    onPress={atShopStage ? () => navigateTo(order.pickup) : onOpenMap}
                     className="h-12 flex-row items-center justify-center rounded-full border-[1.5px] border-white bg-white/70 px-4 active:opacity-70"
                 >
-                    <Navigation size={18} color="#b77900" />
-                    <Text className="ml-1.5 text-sm font-semibold text-slate-800">Map</Text>
+                    {atShopStage ? <Store size={18} color="#b77900" /> : <Navigation size={18} color="#b77900" />}
+                    <Text className="ml-1.5 text-sm font-semibold text-slate-800">
+                        {atShopStage ? 'Shop' : 'Map'}
+                    </Text>
                 </Pressable>
                 {action ? (
                     <Pressable className="flex-1 active:opacity-80" disabled={busy} onPress={onAdvance}>
@@ -682,9 +812,16 @@ function OngoingCard({
                 ) : null}
             </View>
 
-            <Pressable onPress={onCancel} disabled={busy} className="mt-3 items-center py-1 active:opacity-60">
-                <Text className="text-sm font-semibold text-red-600">Cancel delivery</Text>
-            </Pressable>
+            {/* Kept apart from the main button and clearly outlined, so it isn't hit by mistake */}
+            <View className="mt-4 border-t border-slate-200/70 pt-3">
+                <Pressable
+                    onPress={onCancel}
+                    disabled={busy}
+                    className="h-11 items-center justify-center self-center rounded-full border border-red-200 bg-red-50/70 px-6 active:opacity-60"
+                >
+                    <Text className="text-sm font-semibold text-red-600">Cancel delivery</Text>
+                </Pressable>
+            </View>
         </GlassCard>
     );
 }

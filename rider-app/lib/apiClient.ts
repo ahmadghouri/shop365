@@ -24,4 +24,28 @@ api.interceptors.request.use(async (config) => {
     return config;
 });
 
+// Session dead (token invalid / rider deleted / account deactivated) → sign out.
+// The auth store registers the handler (avoids an import cycle with it).
+let onSessionEnded: ((reason: string) => void) | null = null;
+export function setSessionEndedHandler(fn: (reason: string) => void) {
+    onSessionEnded = fn;
+}
+
+api.interceptors.response.use(
+    (res) => res,
+    async (error) => {
+        const status = error?.response?.status;
+        const isLogin = String(error?.config?.url || '').includes('/rider/login');
+        const hadToken = !!error?.config?.headers?.Authorization;
+        if (!isLogin && hadToken && onSessionEnded) {
+            if (status === 401) {
+                onSessionEnded('Your session has ended. Please log in again.');
+            } else if (status === 403 && error.response.data?.code === 'RIDER_INACTIVE') {
+                onSessionEnded('Your rider account is not active. Please contact Shop365 support.');
+            }
+        }
+        return Promise.reject(error);
+    },
+);
+
 export default api;

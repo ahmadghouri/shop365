@@ -51,18 +51,6 @@ export const useBusinessStore = defineStore("business", {
       }
     },
 
-    async addBusiness(newBusiness) {
-      try {
-        const response = await businessApi.create(newBusiness);
-        this.businesses.push(response.data.data);
-        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.BUSINESSES });
-        return response.data;
-      } catch (error) {
-        console.error("Failed to add business", error);
-        throw error;
-      }
-    },
-
     async addProvider(provider) {
       try {
         const response = await businessApi.createProvider(provider);

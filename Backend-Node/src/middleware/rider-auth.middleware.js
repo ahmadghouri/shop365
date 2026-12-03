@@ -22,7 +22,8 @@ async function authenticateRider(req, res, next) {
     const rider = await Rider.findById(decoded.rid);
     if (!rider) return res.status(401).json({ message: 'Rider not found' });
     if (rider.status !== 'active' || rider.deleted_at) {
-      return res.status(403).json({ message: 'Rider account is not active' });
+      // `code` lets the rider app tell this apart from ordinary 403s and sign out.
+      return res.status(403).json({ message: 'Rider account is not active', code: 'RIDER_INACTIVE' });
     }
 
     req.rider = rider;

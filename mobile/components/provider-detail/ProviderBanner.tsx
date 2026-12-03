@@ -1,6 +1,6 @@
 import { Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Star, BadgePercent, Zap } from 'lucide-react-native';
-import { GlassCard } from '@/components/reusable/GlassCard';
+import { DarkCard } from './DarkCard';
 import { AppColors } from '@/components/reusable/colors';
 
 function isOpenNow(opening?: string, closing?: string): boolean | null {
@@ -53,21 +53,27 @@ export function ProviderBanner({
     const etaRaw = String(deliveryTime ?? '').trim();
     const etaLabel = etaRaw && !/\bmin(s)?\b/i.test(etaRaw) ? `${etaRaw} min` : etaRaw;
 
+    // Big shops have dozens of product types — show a few, count the rest.
+    const MAX_TYPES = 3;
+    const shownTypes = productTypes.slice(0, MAX_TYPES);
+    const moreTypes = productTypes.length - shownTypes.length;
+
     return (
-        <GlassCard variant="light" className="mx-5 rounded-3xl">
+        <DarkCard className="mx-5 rounded-3xl">
             <View className={`flex-row items-center ${isSmall ? 'p-3' : 'p-4'}`}>
                 <View
-                    className="overflow-hidden rounded-2xl bg-amber-50 items-center justify-center"
+                    className={`overflow-hidden rounded-2xl items-center justify-center ${imageUri ? 'bg-white' : 'bg-[#2a2a2a]'}`}
                     style={{ width: avatarSize, height: avatarSize }}
                 >
                     {imageUri ? (
+                        // contain: wide logos (e.g. "SHOP365 MART") show whole instead of cropped
                         <Image
                             source={{ uri: imageUri }}
-                            style={{ width: avatarSize, height: avatarSize }}
-                            resizeMode="cover"
+                            style={{ width: avatarSize - 8, height: avatarSize - 8 }}
+                            resizeMode="contain"
                         />
                     ) : (
-                        <Text className="text-2xl font-lufga-bold text-amber-700">
+                        <Text className="text-2xl font-lufga-bold text-amber-300">
                             {name?.[0]?.toUpperCase() || 'S'}
                         </Text>
                     )}
@@ -75,32 +81,39 @@ export function ProviderBanner({
 
                 <View className="flex-1 ml-3 min-w-0">
                     <Text
-                        className={`font-lufga-bold text-slate-900 ${isSmall ? 'text-lg' : 'text-xl'}`}
+                        className={`font-lufga-bold text-white ${isSmall ? 'text-lg' : 'text-xl'}`}
                         numberOfLines={1}
                     >
                         {name}
                     </Text>
                     {productTypes.length > 0 ? (
                         <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-1 mt-1">
-                            {productTypes.map((pt, idx) => (
+                            {shownTypes.map((pt, idx) => (
                                 <View key={pt} className="flex-row items-center">
-                                    <View className="rounded-full bg-amber-100/80 px-2 py-0.5">
+                                    <View className="rounded-full bg-white/10 px-2 py-0.5">
                                         <Text
-                                            className="text-[11px] font-lufga-semibold text-amber-800 capitalize"
+                                            className="text-[11px] font-lufga-semibold text-amber-200 capitalize"
                                             numberOfLines={1}
                                         >
                                             {pt}
                                         </Text>
                                     </View>
-                                    {idx < productTypes.length - 1 && (
-                                        <Text className="mx-0.5 text-[10px] text-slate-300">•</Text>
+                                    {idx < shownTypes.length - 1 && (
+                                        <Text className="mx-0.5 text-[10px] text-white/30">•</Text>
                                     )}
                                 </View>
                             ))}
+                            {moreTypes > 0 && (
+                                <View className="rounded-full bg-white/5 px-2 py-0.5">
+                                    <Text className="text-[11px] font-lufga-semibold text-white/60">
+                                        +{moreTypes} more
+                                    </Text>
+                                </View>
+                            )}
                         </View>
                     ) : type ? (
                         <Text
-                            className="text-xs font-lufga text-slate-400 mt-0.5 capitalize"
+                            className="text-xs font-lufga text-white/50 mt-0.5 capitalize"
                             numberOfLines={1}
                         >
                             {type}
@@ -111,21 +124,21 @@ export function ProviderBanner({
                         <Pressable
                             onPress={onReviewsPress}
                             disabled={!onReviewsPress}
-                            className="flex-row items-center rounded-full bg-amber-50 px-2 py-1 active:opacity-70"
+                            className="flex-row items-center rounded-full bg-white/10 px-2 py-1 active:opacity-70"
                         >
                             <Star size={13} color={AppColors.yellow} fill={AppColors.yellow} />
-                            <Text className="ml-1 text-xs font-lufga-semibold text-slate-800">
+                            <Text className="ml-1 text-xs font-lufga-semibold text-white">
                                 {rating > 0 ? rating.toFixed(1) : 'New'}
                             </Text>
-                            <Text className="ml-1 text-[11px] font-lufga text-slate-400">
+                            <Text className="ml-1 text-[11px] font-lufga text-white/50">
                                 ({reviewsCount})
                             </Text>
                         </Pressable>
                         {etaLabel ? (
-                            <View className="flex-row items-center rounded-full bg-amber-50 px-2 py-1">
-                                <Zap size={12} color="#b45309" fill="#f59e0b" />
+                            <View className="flex-row items-center rounded-full bg-white/10 px-2 py-1">
+                                <Zap size={12} color="#FCD34D" fill="#FCD34D" />
                                 <Text
-                                    className="ml-1 text-xs font-lufga-semibold text-amber-900"
+                                    className="ml-1 text-xs font-lufga-semibold text-white"
                                     numberOfLines={1}
                                 >
                                     {etaLabel}
@@ -135,7 +148,7 @@ export function ProviderBanner({
                         <View
                             className="flex-row items-center rounded-full px-3 py-1.5"
                             style={{
-                                backgroundColor: isOpen ? '#16a34a' : '#dc2626',
+                                backgroundColor: isOpen ? '#10b981' : '#dc2626',
                                 minWidth: 70,
                                 justifyContent: 'center',
                             }}
@@ -143,7 +156,7 @@ export function ProviderBanner({
                             <View
                                 className="h-2 w-2 rounded-full mr-1.5"
                                 style={{
-                                    backgroundColor: isOpen ? '#bbf7d0' : '#fecaca',
+                                    backgroundColor: isOpen ? '#d1fae5' : '#fecaca',
                                 }}
                             />
                             <Text
@@ -155,9 +168,9 @@ export function ProviderBanner({
                             </Text>
                         </View>
                         {discount > 0 && (
-                            <View className="flex-row items-center rounded-full bg-emerald-50 px-2 py-1">
-                                <BadgePercent size={13} color="#15803d" />
-                                <Text className="ml-1 text-xs font-lufga-semibold text-emerald-700">
+                            <View className="flex-row items-center rounded-full bg-emerald-500/15 px-2 py-1">
+                                <BadgePercent size={13} color="#6ee7b7" />
+                                <Text className="ml-1 text-xs font-lufga-semibold text-emerald-300">
                                     {discount}% OFF
                                 </Text>
                             </View>
@@ -165,6 +178,6 @@ export function ProviderBanner({
                     </View>
                 </View>
             </View>
-        </GlassCard>
+        </DarkCard>
     );
 }

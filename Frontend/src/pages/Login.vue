@@ -57,7 +57,7 @@
 
         <p class="text-sm font-light text-gray-500 text-center mt-4">
           <router-link
-            to="/forgotpassword"
+            to="/forgot-password"
             class="font-medium text-yellow-600 hover:underline"
           >
             Forgot Password?
@@ -87,7 +87,7 @@
 
 <script setup>
 import { ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useAuthStore } from "../stores/authStore";
 
 const phone = ref("");
@@ -95,6 +95,12 @@ const password = ref("");
 const errors = ref({});
 const generalError = ref("");
 const router = useRouter();
+const route = useRoute();
+// Only send customers back to pages inside the shop (never to another site).
+const backTo = () => {
+  const r = String(route.query.redirect || "");
+  return r.startsWith("/home") ? r : "/home";
+};
 const authStore = useAuthStore();
 
 const handleLogin = async () => {
@@ -107,9 +113,9 @@ const handleLogin = async () => {
     if (result.role === "admin") {
       router.push("/admin/dashboard");
     } else if (result.role === "restaurant_admin") {
-      router.push("/admin/restaurantAdminDashboard");
+      router.push("/admin/menu");
     } else if (result.role === "end_user") {
-      router.push("/home/categories");
+      router.push(backTo());
     }
   } else {
     errors.value = result.errors || {};

@@ -61,7 +61,10 @@ const finishedAt = (o: RiderHistoryOrder) => o.delivered_at || o.dropped_at || o
 
 /** Rider's Orders tab: ongoing deliveries + delivered / dropped history. */
 export function RiderOrdersPage({ activeOrders, loadingActive, renderActiveCard, onRefreshActive }: Props) {
-    const [tab, setTab] = useState<Tab>(activeOrders.length ? 'active' : 'history');
+    // Until the rider picks a tab, open on Active if they have a delivery —
+    // decided once orders have loaded (not on the first, still-empty render).
+    const [chosenTab, setTab] = useState<Tab | null>(null);
+    const tab: Tab = chosenTab ?? (loadingActive || activeOrders.length ? 'active' : 'history');
     const [selected, setSelected] = useState<RiderHistoryOrder | null>(null);
 
     const history = useRiderOrderHistory();
@@ -138,7 +141,7 @@ export function RiderOrdersPage({ activeOrders, loadingActive, renderActiveCard,
             <ScrollView
                 className="flex-1"
                 contentContainerStyle={{ paddingBottom: BOTTOM_NAV_SPACE }}
-                refreshControl={<RefreshControl refreshing={false} onRefresh={onRefresh} tintColor="#EAB308" colors={['#EAB308']} />}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#EAB308" colors={['#EAB308']} />}
                 showsVerticalScrollIndicator={false}
             >
                 {header}
@@ -307,8 +310,12 @@ function OrderDetailSheet({ order, onClose }: { order: RiderHistoryOrder | null;
                         </Text>
                     </View>
                     <OutcomeBadge outcome={order.outcome} />
-                    <Pressable onPress={onClose} className="ml-2 h-8 w-8 items-center justify-center rounded-full bg-slate-100">
-                        <X size={16} color="#334155" />
+                    <Pressable
+                        onPress={onClose}
+                        accessibilityLabel="Close"
+                        className="ml-2 h-11 w-11 items-center justify-center rounded-full bg-slate-100 active:opacity-70"
+                    >
+                        <X size={18} color="#334155" />
                     </Pressable>
                 </View>
 

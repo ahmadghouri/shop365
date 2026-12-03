@@ -86,7 +86,7 @@ export function RiderProfilePage() {
     const confirmLogout = () =>
         Alert.alert('Log out?', 'You will need your phone number and password to log in again.', [
             { text: 'Cancel', style: 'cancel' },
-            { text: 'Log out', style: 'destructive', onPress: logout },
+            { text: 'Log out', style: 'destructive', onPress: () => logout() },
         ]);
 
     return (

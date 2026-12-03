@@ -29,7 +29,8 @@ export function AuthScreen() {
     const [phone, setPhone] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [error, setError] = useState('');
+    // Starts with the reason the rider was signed out, if any (e.g. account deactivated).
+    const [error, setError] = useState(() => useAuthStore.getState().notice);
     const [submitting, setSubmitting] = useState(false);
 
     const login = useAuthStore((s) => s.login);
@@ -51,12 +52,14 @@ export function AuthScreen() {
         } catch (err: any) {
             let msg: string;
             if (err?.response?.status === 401) {
-                msg = 'Wrong phone number or password. Your password is your CNIC number (e.g. 35202-1234567-1), set once the admin approves your application.';
+                // Never hint at what the password is (the default one is guessable).
+                msg = 'Wrong phone number or password. Forgot it? Contact Shop365 support.';
             } else if (err?.response) {
                 msg = err.response.data?.message || `Server error (${err.response.status}).`;
             } else {
                 // Request never reached the server (wrong IP, firewall, no Wi-Fi)
-                msg = `Could not reach the server at ${API_BASE_URL}. Make sure the phone and PC are on the same Wi-Fi and the backend is running.`;
+                msg = 'No internet connection. Check your mobile data or Wi-Fi and try again.';
+                if (__DEV__) console.warn(`Server not reachable at ${API_BASE_URL}`);
             }
             console.warn('Rider login failed:', err?.message, err?.response?.status);
             setError(msg);

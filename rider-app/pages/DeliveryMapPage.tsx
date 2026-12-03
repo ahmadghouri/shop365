@@ -15,7 +15,7 @@ import { GradientPill } from '@/components/reusable/GradientPill';
 import { DestinationPin } from '@/components/map/DestinationPin';
 import { RiderPin } from '@/components/map/RiderPin';
 import { StatusBadge } from '@/components/reusable/StatusBadge';
-import type { RiderOrder } from '@/lib/riderOrders';
+import { BEFORE_PICKUP, type RiderOrder } from '@/lib/riderOrders';
 import { useLiveLocation, type LatLng } from '@/lib/useLiveLocation';
 import { distanceMeters, fetchRoadRoute, pathLength, remainingRoute, snapToRoute } from '@/lib/route';
 
@@ -48,9 +48,13 @@ const DARK_MAP_STYLE = [
 type Props = {
     order: RiderOrder;
     busy: boolean;
+    /** The rider's next step (Arrived at Shop / Picked Up / Start Delivery / Mark Delivered). */
+    action?: { label: string };
+    /** Send GPS to the server from here (off when background tracking already does). */
+    reportLocation?: boolean;
     onBack: () => void;
-    /** Ask the parent to mark the order delivered (it confirms + updates). */
-    onMarkDelivered: () => void;
+    /** Ask the parent to take the next step (it confirms + updates). */
+    onAction: () => void;
     /** Open the cancel-delivery sheet (rider gives a reason). */
     onCancelDelivery: () => void;
 };
@@ -71,13 +75,16 @@ const hasCoords = (p?: { latitude: number | null; longitude: number | null } | n
  * the road route between them, with the delivery details in a bottom sheet.
  * While open it also reports the rider's GPS to the backend.
  */
-export function DeliveryMapPage({ order, busy, onBack, onMarkDelivered, onCancelDelivery }: Props) {
+export function DeliveryMapPage({ order, busy, action, reportLocation = true, onBack, onAction, onCancelDelivery }: Props) {
     const insets = useSafeAreaInsets();
     const mapRef = useRef<MapView>(null);
-    const { position, permissionDenied } = useLiveLocation(true);
+    const { position, permissionDenied } = useLiveLocation(true, reportLocation);
 
-    const destination = hasCoords(order.dropoff) ? { latitude: order.dropoff.latitude, longitude: order.dropoff.longitude } : null;
+    const customer = hasCoords(order.dropoff) ? { latitude: order.dropoff.latitude, longitude: order.dropoff.longitude } : null;
     const pickup = hasCoords(order.pickup) ? { latitude: order.pickup.latitude, longitude: order.pickup.longitude } : null;
+    // Not collected yet → route to the shop; afterwards → to the customer.
+    const toShop = BEFORE_PICKUP.includes(order.status);
+    const destination = toShop ? pickup : customer;
 
     const [route, setRoute] = useState<LatLng[]>([]);
     const [sheetHeight, setSheetHeight] = useState(0);
@@ -118,7 +125,7 @@ export function DeliveryMapPage({ order, busy, onBack, onMarkDelivered, onCancel
     const minutesLeft = metersLeft != null ? Math.max(1, Math.round(metersLeft / AVG_SPEED_MPS / 60)) : null;
 
     const fitAll = () => {
-        const points = [position, destination, pickup].filter(Boolean) as LatLng[];
+        const points = [position, customer, pickup].filter(Boolean) as LatLng[];
         if (points.length >= 2) {
             mapRef.current?.fitToCoordinates(points, {
                 edgePadding: { top: 120, right: 60, bottom: 60, left: 60 },
@@ -141,14 +148,14 @@ export function DeliveryMapPage({ order, busy, onBack, onMarkDelivered, onCancel
     const openExternalNavigation = () => {
         const dest = destination
             ? `${destination.latitude},${destination.longitude}`
-            : encodeURIComponent(order.dropoff?.address || order.user?.address || '');
+            : encodeURIComponent(toShop ? order.pickup?.name || '' : order.dropoff?.address || order.user?.address || '');
         if (!dest) return;
         Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=two-wheeler`);
     };
 
-    const initialCenter = destination || pickup || position || { latitude: 33.6844, longitude: 73.0479 };
+    const initialCenter = destination || customer || pickup || position || { latitude: 33.6844, longitude: 73.0479 };
     const address = order.dropoff?.address || order.user?.address || '';
-    const canDeliver = order.status === 'out_for_delivery';
+    const phone = toShop ? order.pickup?.phone_no : order.user?.phone_no;
 
     return (
         <View className="flex-1 bg-slate-100">
@@ -181,8 +188,8 @@ export function DeliveryMapPage({ order, busy, onBack, onMarkDelivered, onCancel
                     </Marker>
                 ) : null}
 
-                {destination ? (
-                    <Marker coordinate={destination} title={order.user?.name || 'Customer'} anchor={{ x: 0.5, y: 1 }} zIndex={5}>
+                {customer ? (
+                    <Marker coordinate={customer} title={order.user?.name || 'Customer'} anchor={{ x: 0.5, y: 1 }} zIndex={5}>
                         <DestinationPin />
                     </Marker>
                 ) : null}
@@ -214,11 +221,11 @@ export function DeliveryMapPage({ order, busy, onBack, onMarkDelivered, onCancel
             </View>
 
             {/* Status chips */}
-            <View className="absolute left-0 right-0 items-center" style={{ top: insets.top + 64 }} pointerEvents="none">
+            <View className="absolute left-0 right-0 items-center" style={{ top: insets.top + 64 }} pointerEvents="box-none">
                 {permissionDenied ? (
-                    <View className="rounded-full bg-red-500 px-4 py-2">
-                        <Text className="text-xs font-semibold text-white">Allow location access to show your position</Text>
-                    </View>
+                    <Pressable onPress={() => Linking.openSettings()} className="rounded-full bg-red-500 px-4 py-2.5 active:opacity-80">
+                        <Text className="text-xs font-semibold text-white">Location is off · Tap to open settings</Text>
+                    </Pressable>
                 ) : !position ? (
                     <View className="flex-row items-center rounded-full bg-slate-900 px-4 py-2" style={{ elevation: 3 }}>
                         <ActivityIndicator size="small" color="#EAB308" />
@@ -226,7 +233,9 @@ export function DeliveryMapPage({ order, busy, onBack, onMarkDelivered, onCancel
                     </View>
                 ) : !destination ? (
                     <View className="rounded-full bg-slate-950 px-4 py-2">
-                        <Text className="text-xs font-semibold text-white">Customer pin not available — use the address below</Text>
+                        <Text className="text-xs font-semibold text-white">
+                            {toShop ? 'Shop pin not available' : 'Customer pin not available — use the address below'}
+                        </Text>
                     </View>
                 ) : null}
             </View>
@@ -255,14 +264,33 @@ export function DeliveryMapPage({ order, busy, onBack, onMarkDelivered, onCancel
                             {minutesLeft != null ? `${minutesLeft} min` : '—'}
                         </Text>
                         <Text className="text-sm text-slate-500">
-                            {metersLeft != null ? `${formatDistance(metersLeft)} to customer` : 'Calculating distance…'}
+                            {metersLeft != null
+                                ? `${formatDistance(metersLeft)} to ${toShop ? 'the shop' : 'customer'}`
+                                : 'Calculating distance…'}
                         </Text>
                     </View>
                     <StatusBadge status={order.status} />
                 </View>
 
+                {/* Pick up from (until the order is collected) */}
+                {toShop ? (
+                    <View className="mt-4 flex-row items-center rounded-3xl border border-amber-100 bg-amber-50/60 p-4">
+                        <View className="h-10 w-10 items-center justify-center rounded-2xl bg-amber-100">
+                            <Store size={18} color="#b77900" />
+                        </View>
+                        <View className="ml-3 flex-1 min-w-0">
+                            <Text className="text-xs text-slate-400">
+                                {order.rider_stage === 'at_shop' ? 'You are at' : 'Pick up from'}
+                            </Text>
+                            <Text className="text-sm font-bold text-slate-950" numberOfLines={1}>
+                                {order.pickup?.name || 'Shop'}
+                            </Text>
+                        </View>
+                    </View>
+                ) : null}
+
                 {/* Drop-off */}
-                <View className="mt-4 flex-row items-center rounded-3xl border border-slate-100 bg-slate-50 p-4">
+                <View className="mt-3 flex-row items-center rounded-3xl border border-slate-100 bg-slate-50 p-4">
                     <View className="h-10 w-10 items-center justify-center rounded-2xl bg-amber-50">
                         <MapPin size={18} color="#b77900" />
                     </View>
@@ -292,9 +320,10 @@ export function DeliveryMapPage({ order, busy, onBack, onMarkDelivered, onCancel
 
                 {/* Actions */}
                 <View className="mt-4 flex-row items-center gap-2">
-                    {order.user?.phone_no ? (
+                    {phone ? (
                         <Pressable
-                            onPress={() => Linking.openURL(`tel:${order.user.phone_no}`)}
+                            onPress={() => Linking.openURL(`tel:${phone}`)}
+                            accessibilityLabel={toShop ? 'Call shop' : 'Call customer'}
                             className="h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-white active:opacity-70"
                         >
                             <Phone size={18} color="#b77900" />
@@ -302,16 +331,17 @@ export function DeliveryMapPage({ order, busy, onBack, onMarkDelivered, onCancel
                     ) : null}
                     <Pressable
                         onPress={openExternalNavigation}
+                        accessibilityLabel="Open in Google Maps"
                         className="h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-white active:opacity-70"
                     >
                         <Navigation size={18} color="#b77900" />
                     </Pressable>
-                    {canDeliver ? (
-                        <Pressable className="flex-1 active:opacity-80" disabled={busy} onPress={onMarkDelivered}>
+                    {action ? (
+                        <Pressable className="flex-1 active:opacity-80" disabled={busy} onPress={onAction}>
                             <GradientPill className="h-12 rounded-full">
                                 <View className="flex-1 items-center justify-center">
                                     <Text className="text-sm font-bold text-slate-950">
-                                        {busy ? 'Please wait…' : 'Mark Delivered'}
+                                        {busy ? 'Please wait…' : action.label}
                                     </Text>
                                 </View>
                             </GradientPill>
@@ -319,7 +349,12 @@ export function DeliveryMapPage({ order, busy, onBack, onMarkDelivered, onCancel
                     ) : null}
                 </View>
 
-                <Pressable onPress={onCancelDelivery} disabled={busy} className="mt-3 items-center py-1 active:opacity-60">
+                {/* Outlined and separated from the main button so it isn't hit by mistake */}
+                <Pressable
+                    onPress={onCancelDelivery}
+                    disabled={busy}
+                    className="mt-4 h-11 items-center justify-center self-center rounded-full border border-red-200 bg-red-50/70 px-6 active:opacity-60"
+                >
                     <Text className="text-sm font-semibold text-red-600">Cancel delivery</Text>
                 </Pressable>
             </View>

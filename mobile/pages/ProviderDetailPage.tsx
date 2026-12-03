@@ -1,6 +1,8 @@
-import { useMemo, useState, useCallback, useRef } from 'react';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import {
     ActivityIndicator,
+    NativeScrollEvent,
+    NativeSyntheticEvent,
     Pressable,
     RefreshControl,
     ScrollView,
@@ -15,7 +17,7 @@ import { AppBackground } from '@/components/AppBackground';
 import { AppColors } from '@/components/reusable/colors';
 import { FilterChips } from '@/components/category/FilterChips';
 import { API_BASE_URL } from '@/api/client';
-import { useProviderDetail, useProviderReviews } from '@/api/provider/useProviderDetail';
+import { useProviderCatalog, useProviderDetail, useProviderReviews } from '@/api/provider/useProviderDetail';
 import { ProviderBanner } from '@/components/provider-detail/ProviderBanner';
 import { ProviderInfoCard } from '@/components/provider-detail/ProviderInfoCard';
 import {
@@ -31,11 +33,8 @@ function imageUri(path?: string) {
     return `${API_BASE_URL}${normalized}`;
 }
 
-function businessImageUri(path?: string) {
-    if (!path) return undefined;
-    if (/^https?:\/\//.test(path)) return path;
-    return `${API_BASE_URL}/storage/${path}`;
-}
+// Shop logos are stored like product images (served from /uploads).
+const businessImageUri = imageUri;
 
 type ProviderDetailPageProps = {
     businessId: string;
@@ -66,18 +65,32 @@ export function ProviderDetailPage({
         refetch: refetchReviews,
     } = useProviderReviews(businessId);
 
+    // Products: 20 at a time, filtered by type on the server.
+    const catalog = useProviderCatalog(businessId, activeFilter);
+    const { fetchNextPage, hasNextPage, isFetchingNextPage } = catalog;
+
     const handleRefresh = useCallback(async () => {
         setRefreshing(true);
         try {
-            await Promise.all([refetch(), refetchReviews()]);
+            await Promise.all([refetch(), refetchReviews(), catalog.refetch()]);
         } finally {
             setRefreshing(false);
         }
-    }, [refetch, refetchReviews]);
+    }, [refetch, refetchReviews, catalog]);
+
+    // Load the next page when the user scrolls near the bottom.
+    const handleScroll = useCallback(
+        (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+            const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+            const nearBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - 800;
+            if (nearBottom && hasNextPage && !isFetchingNextPage) fetchNextPage();
+        },
+        [fetchNextPage, hasNextPage, isFetchingNextPage],
+    );
 
     const allProducts = useMemo<GridProduct[]>(
         () =>
-            (provider?.products || []).map((p) => {
+            (catalog.data?.pages || []).flatMap((pg) => pg.products || []).map((p) => {
                 const uri = imageUri(p.image_url || p.image);
                 const original = Number(p.price ?? 0);
                 const discounted = Number(p.final_price ?? p.price ?? 0);
@@ -93,23 +106,21 @@ export function ProviderDetailPage({
                     tag: p.type,
                     imageUri: uri,
                     image: uri ? { uri } : undefined,
+                    raw: p,
                 };
             }),
-        [provider]
+        [catalog.data, provider?.name]
     );
 
-    const filters = useMemo(() => {
-        const unique = new Set<string>();
-        allProducts.forEach((p) => {
-            if (p.tag && p.tag.trim()) unique.add(p.tag.trim());
-        });
-        return ['All', ...Array.from(unique).filter((t) => t !== 'All')];
-    }, [allProducts]);
+    // The shop's product types come with every page (same list for any filter).
+    const types = catalog.data?.pages?.[0]?.types;
+    const [knownTypes, setKnownTypes] = useState<string[]>([]);
+    useEffect(() => {
+        if (types) setKnownTypes(types);
+    }, [types]);
+    const filters = useMemo(() => ['All', ...knownTypes.filter((t) => t !== 'All')], [knownTypes]);
 
-    const products = useMemo<GridProduct[]>(() => {
-        if (activeFilter === 'All') return allProducts;
-        return allProducts.filter((p) => p.tag === activeFilter);
-    }, [allProducts, activeFilter]);
+    const products = allProducts;
 
     const enterReviewsOnly = () => setReviewsOnly(true);
     const exitReviewsOnly = () => setReviewsOnly(false);
@@ -277,6 +288,8 @@ export function ProviderDetailPage({
                                 ref={scrollRef}
                                 className="flex-1"
                                 showsVerticalScrollIndicator={false}
+                                onScroll={handleScroll}
+                                scrollEventThrottle={200}
                                 refreshControl={
                                     <RefreshControl
                                         refreshing={refreshing}
@@ -318,10 +331,21 @@ export function ProviderDetailPage({
                                     </View>
                                 )}
 
-                                {products.length === 0 ? (
+                                {catalog.isLoading ? (
+                                    <View className="items-center py-10">
+                                        <ActivityIndicator color={AppColors.yellow} />
+                                    </View>
+                                ) : products.length === 0 ? (
                                     <View className="items-center px-5 py-10 mt-2">
-                                        <Text className="text-sm font-lufga text-center text-slate-500">
-                                            No products in "{activeFilter}" category.
+                                        <Text
+                                            className="text-sm font-lufga text-center text-slate-500"
+                                            onPress={catalog.isError ? () => catalog.refetch() : undefined}
+                                        >
+                                            {catalog.isError
+                                                ? 'Could not load products. Tap to try again.'
+                                                : activeFilter === 'All'
+                                                  ? 'This provider has no products yet.'
+                                                  : `No products in "${activeFilter}" category.`}
                                         </Text>
                                     </View>
                                 ) : (
@@ -330,6 +354,11 @@ export function ProviderDetailPage({
                                             products={products}
                                             onProductPress={onProductPress}
                                         />
+                                        {isFetchingNextPage && (
+                                            <View className="items-center py-4">
+                                                <ActivityIndicator color={AppColors.yellow} />
+                                            </View>
+                                        )}
                                     </View>
                                 )}
 

@@ -76,7 +76,10 @@ export const useCartStore = create<CartState>((set, get) => ({
             });
             // Reload cart from backend to get accurate state
             await get().loadCart();
-        } catch (error) {
+        } catch (error: any) {
+            // The server answered (e.g. 400 "size no longer available") — let the
+            // caller show it instead of silently adding a row that can't be ordered.
+            if (error?.response && error.response.status !== 401) throw error;
             console.log('Cart addItem error (adding locally):', error);
             // Fallback: add locally if not authenticated or network error
             set((state) => ({

@@ -28,6 +28,8 @@ type Product = {
     discountType?: 'percentage' | 'flat';
     image?: any;
     imageUri?: string;
+    /** Raw API product (sizes / extras for the quick-add popup). */
+    raw?: any;
 };
 
 type HomePageProps = {
@@ -147,6 +149,7 @@ export function HomePage({
                     discountType: product?.discount_type || 'percentage',
                     imageUri,
                     image: imageUri ? { uri: imageUri } : undefined,
+                    raw: product,
                 };
             });
         });

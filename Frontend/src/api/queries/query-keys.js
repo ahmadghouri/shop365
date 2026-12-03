@@ -22,7 +22,6 @@ export const QUERY_KEYS = {
   BUSINESS_PRODUCTS: (businessId, params) => ["businessProducts", businessId, params],
   BUSINESS_PRODUCTS_ADMIN: (businessId, params) => ["businessProductsAdmin", businessId, params],
   RANDOM_PRODUCTS: ["randomProducts"],
-  PRODUCT_TYPES: (businessId) => ["productTypes", businessId],
   RESTAURANT_PRODUCTS: (params) => ["restaurantProducts", params],
 
   // Cart
@@ -53,9 +52,6 @@ export const QUERY_KEYS = {
   // Header Images
   HEADER_IMAGES: ["headerImages"],
 
-  // EasyBuy
-  EASY_BUYS: ["easyBuys"],
-  EASY_BUY: (id) => ["easyBuy", id],
 
   // Users
   ADMIN_USERS: (params) => ["adminUsers", params],

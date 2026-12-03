@@ -10,12 +10,10 @@
     </PageHeader>
 
     <!-- Summary stats -->
-    <div class="grid grid-cols-3 gap-4 mt-6">
+    <div class="grid grid-cols-2 gap-4 mt-6">
       <StatCard title="Total Users" :value="users?.length || 0" :icon="Users" description="grocery store"
         :loading="loading" />
       <StatCard title="Total Orders" :value="totalOrders" :icon="ShoppingBag" description="all users"
-        :loading="loading" />
-      <StatCard title="Total Points" :value="totalPoints" :icon="Star" description="loyalty points"
         :loading="loading" />
     </div>
 
@@ -83,14 +81,7 @@
           </div>
 
           <!-- Stats -->
-          <div class="grid grid-cols-2 gap-2">
-            <div class="flex items-center gap-2 text-sm bg-muted/50 rounded-lg px-3 py-2">
-              <Star class="h-4 w-4 text-muted-foreground shrink-0" />
-              <div>
-                <p class="text-[10px] text-muted-foreground leading-none mb-0.5">Points</p>
-                <p class="font-semibold text-sm">{{ user?.points || 0 }}</p>
-              </div>
-            </div>
+          <div class="grid grid-cols-1 gap-2">
             <div class="flex items-center gap-2 text-sm bg-muted/50 rounded-lg px-3 py-2">
               <ShoppingBag class="h-4 w-4 text-muted-foreground shrink-0" />
               <div>
@@ -132,9 +123,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  RefreshCw, Users, Phone, MapPin, Star, ShoppingBag, Hash, AlertCircle, Search
-} from "lucide-vue-next";
+import { RefreshCw, Users, Phone, MapPin, ShoppingBag, Hash, AlertCircle, Search } from "lucide-vue-next";
 
 const usersStore = useUserStore();
 const { groceryUsers: users } = storeToRefs(usersStore);
@@ -154,9 +143,6 @@ const filteredUsers = computed(() => {
 
 const totalOrders = computed(() =>
   (users.value || []).reduce((s, u) => s + Number(u?.order_count || 0), 0),
-);
-const totalPoints = computed(() =>
-  (users.value || []).reduce((s, u) => s + Number(u?.points || 0), 0),
 );
 
 onMounted(() => {

@@ -1,9 +1,11 @@
-import { View, Text, Pressable, useWindowDimensions } from 'react-native';
+import { useState } from 'react';
+import { View, Text, Pressable, useWindowDimensions, Alert } from 'react-native';
 import { Plus } from 'lucide-react-native';
 import { GlassCard } from './GlassCard';
 import { GradientPill } from './GradientPill';
 import ProductShapeImage from './ProductShapeImage';
 import { useCartStore } from '@/lib/cartStore';
+import { QuickAddSheet, needsChoice, type QuickAddProduct } from './QuickAddSheet';
 
 type ProductCardProps = {
     name: string;
@@ -19,6 +21,8 @@ type ProductCardProps = {
     imageUri?: string;
     onPress?: () => void;
     onAddToCart?: () => void;
+    /** Raw API product. If it has sizes/extras, "+" opens the size popup first. */
+    raw?: QuickAddProduct;
 };
 
 export function ProductCard({
@@ -33,6 +37,7 @@ export function ProductCard({
     imageUri,
     onPress,
     onAddToCart,
+    raw,
 }: ProductCardProps) {
     const { addItem } = useCartStore();
     const { width } = useWindowDimensions();
@@ -40,18 +45,20 @@ export function ProductCard({
     const isTinyScreen = width < 340;
     const isUltraTinyScreen = width < 320;
 
+    const [choosing, setChoosing] = useState(false);
+
     const handleAddToCart = async () => {
+        if (needsChoice(raw)) {
+            setChoosing(true);
+            return;
+        }
         if (productId) {
-            await addItem({
-                productId,
-                name,
-                store,
-                price,
-                quantity: 1,
-                image,
-                imageUri,
-                extras: [],
-            });
+            try {
+                await addItem({ productId, name, store, price, quantity: 1, image, imageUri, extras: [] });
+            } catch (err: any) {
+                Alert.alert('Could not add to cart', err?.response?.data?.message || 'Please try again.');
+                return;
+            }
         }
         onAddToCart?.();
     };
@@ -133,6 +140,17 @@ export function ProductCard({
                     )}
                 </View>
             </GlassCard>
+
+            {raw && (
+                <QuickAddSheet
+                    product={choosing ? raw : null}
+                    store={store}
+                    image={image}
+                    imageUri={imageUri}
+                    onClose={() => setChoosing(false)}
+                    onAdded={onAddToCart}
+                />
+            )}
         </Pressable>
     );
 }

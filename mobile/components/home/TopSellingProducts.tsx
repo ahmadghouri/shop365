@@ -11,6 +11,8 @@ type Product = {
     discountType?: 'percentage' | 'flat';
     image?: any;
     imageUri?: string;
+    /** Raw API product (sizes / extras for the quick-add popup). */
+    raw?: any;
 };
 
 type TopSellingProductsProps = {
@@ -73,6 +75,7 @@ export function TopSellingProducts({
                                 <ProductCard
                                     key={row[0].id}
                                     productId={row[0].id}
+                                    raw={row[0].raw}
                                     name={row[0].name}
                                     store={row[0].store}
                                     price={row[0].price}
@@ -93,6 +96,7 @@ export function TopSellingProducts({
                                 <ProductCard
                                     key={row[1].id}
                                     productId={row[1].id}
+                                    raw={row[1].raw}
                                     name={row[1].name}
                                     store={row[1].store}
                                     price={row[1].price}

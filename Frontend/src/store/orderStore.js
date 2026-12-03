@@ -2,52 +2,16 @@ import { defineStore } from "pinia";
 import { orderApi } from "@/api/modules/order.api";
 import { queryClient } from "@/api/queries/query-client";
 import { QUERY_KEYS } from "@/api/queries/query-keys";
-import { useCartStore } from "./cartStore";
 
 export const useOrderStore = defineStore("order", {
   state: () => ({
     ordersList: [],
-    userOrderDetails: [],
     businessId: "",
     adminOrders: [],
     page: 1,
     isLoaded: false,
   }),
   actions: {
-    async placeOrder(usePoints, voucherCode = null) {
-      try {
-        const cartStore = useCartStore();
-        const response = await orderApi.place({
-          userPoints: usePoints,
-          voucher_code: voucherCode,
-        });
-        cartStore.cartCount = 0;
-        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ORDERS });
-        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.CART });
-        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.CART_ITEM_COUNT });
-        return response;
-      } catch (error) {
-        console.error("Order didn't take place", error);
-        throw error;
-      }
-    },
-
-    async getOrderDetails() {
-      try {
-        const data = await queryClient.fetchQuery({
-          queryKey: QUERY_KEYS.ORDERS,
-          queryFn: () => orderApi.getAll().then((r) => r.data.data),
-        });
-        this.userOrderDetails = data;
-      } catch (error) {
-        console.error("Something went wrong", error);
-      }
-    },
-
-    addOrder(order) {
-      this.ordersList.push(order);
-    },
-
     async getRestaurantOrders(page = 1) {
       try {
         const response = await orderApi.getRestaurantOrders({ page });
@@ -73,8 +37,6 @@ export const useOrderStore = defineStore("order", {
         const updatedOrder = response.data.data;
         const orderIndex = this.ordersList.findIndex((o) => o.id === updatedOrder.id);
         if (orderIndex !== -1) this.ordersList[orderIndex] = updatedOrder;
-        const userIndex = this.userOrderDetails.findIndex((o) => o.id === updatedOrder.id);
-        if (userIndex !== -1) this.userOrderDetails[userIndex] = updatedOrder;
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ORDERS });
       } catch (error) {
         console.error("Failed to update order status", error);
@@ -91,29 +53,26 @@ export const useOrderStore = defineStore("order", {
       }
     },
 
-    handleNewOrder(event) {
-      if (!event || !event.mergedData) return;
-      const { order } = event.mergedData;
-      if (!order) return;
-
-      const newOrder = {
-        id: order.id,
-        total_price: order.totalPrice,
-        status: order.status,
-        created_at: order.createdAt,
-        newOrder: true,
-        user: {
-          name: order.name,
-          phone_no: order.phone_no,
-          household: {
-            address: order.address?.household,
-            town: { town_name: order.address?.town },
-          },
-        },
-        items: [],
-      };
-
-      this.ordersList = JSON.parse(JSON.stringify([newOrder, ...this.ordersList]));
+    /**
+     * Live refresh of the shop's orders board (called by the realtime socket):
+     * re-reads the newest page, updates orders already on screen and puts new
+     * ones on top, flagged `newOrder` so the board can highlight them.
+     */
+    async syncRestaurantOrders() {
+      if (!this.isLoaded) return; // board not open yet — it will load fresh anyway
+      try {
+        const response = await orderApi.getRestaurantOrders({ page: 1 });
+        const fresh = response.data.data.orders || [];
+        const byId = new Map(fresh.map((o) => [o.id, o]));
+        const known = new Set(this.ordersList.map((o) => o.id));
+        const added = fresh.filter((o) => !known.has(o.id)).map((o) => ({ ...o, newOrder: true }));
+        this.ordersList = [
+          ...added,
+          ...this.ordersList.map((o) => (byId.has(o.id) ? { ...o, ...byId.get(o.id) } : o)),
+        ];
+      } catch (error) {
+        console.error("Failed to sync orders", error);
+      }
     },
   },
 });

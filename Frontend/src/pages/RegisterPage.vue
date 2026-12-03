@@ -114,7 +114,7 @@
           <p class="text-sm font-light text-gray-500 text-center">
             Already have an account?
             <router-link
-              to="/userlogin"
+              to="/login"
               class="font-medium text-yellow-600 hover:underline"
             >
               Log In
@@ -160,11 +160,10 @@ const registerMutation = useMutation({
 
     const loginResult = await authStore.login(phone.value, password.value);
     if (loginResult.success) {
-      cartStore.$patch({ isGuest: false });
       if (hasGuestCartItems) {
-        router.push({ path: "/compregister", query: { fromCart: "true" } });
+        router.push({ path: "/register/complete", query: { fromCart: "true" } });
       } else {
-        router.push("/compregister");
+        router.push("/register/complete");
       }
     }
   },

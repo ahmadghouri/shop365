@@ -15,7 +15,7 @@
       </template>
     </PageHeader>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
       <Card>
         <CardContent class="pt-6">
           <div class="flex items-center gap-3">
@@ -51,19 +51,6 @@
             <div>
               <p class="text-xs text-muted-foreground">Top User Orders</p>
               <p class="text-2xl font-bold">{{ sortedUsers[0]?.orders_count || 0 }}</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent class="pt-6">
-          <div class="flex items-center gap-3">
-            <div class="p-2 bg-primary/10 rounded-lg">
-              <Award class="w-5 h-5 text-primary" />
-            </div>
-            <div>
-              <p class="text-xs text-muted-foreground">Total Points</p>
-              <p class="text-2xl font-bold">{{ totalPoints }}</p>
             </div>
           </div>
         </CardContent>
@@ -114,11 +101,6 @@
             <div class="text-center">
               <p class="text-xs text-muted-foreground">Orders</p>
               <p class="text-lg font-bold">{{ user.orders_count }}</p>
-            </div>
-            <Separator orientation="vertical" class="h-8" />
-            <div class="text-center">
-              <p class="text-xs text-muted-foreground">Points</p>
-              <p class="text-lg font-bold">{{ user.points || 0 }}</p>
             </div>
             <Separator orientation="vertical" class="h-8" />
             <div class="text-center">
@@ -204,9 +186,6 @@ const formatJoined = (user) => {
     : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 };
 
-const totalPoints = computed(() => {
-  return userStore.users.reduce((sum, u) => sum + (u.points || 0), 0);
-});
 
 const showDeleteConfirmation = (id) => {
   userId.value = id;

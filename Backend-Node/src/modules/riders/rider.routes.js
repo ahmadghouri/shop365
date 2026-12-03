@@ -49,5 +49,9 @@ riderRouter.put('/orders/:id/status', ctrl.riderUpdateStatus);
 riderRouter.post('/orders/:id/cancel', ctrl.riderCancelDelivery);
 // Rider pushes live GPS location (broadcast to active orders' customers).
 riderRouter.post('/location', ctrl.riderUpdateLocation);
+// On / off duty (offline riders get no new orders)
+riderRouter.put('/online', ctrl.riderSetOnline);
+// Expo push token for new-order alerts
+riderRouter.put('/push-token', ctrl.riderSetPushToken);
 
 module.exports = { vendorRouter, riderRouter };

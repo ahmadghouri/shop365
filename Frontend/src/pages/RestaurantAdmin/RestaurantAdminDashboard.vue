@@ -671,7 +671,7 @@ import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
   DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1131,35 +1131,6 @@ const submitForm = async () => {
     toast.error(error?.response?.data?.message || "Failed to save product.");
   } finally {
     savingEdit.value = false;
-  }
-};
-
-const applyDiscountToProduct = async () => {
-  if (
-    discountType.value === "percentage" &&
-    (discount.value < 0 || discount.value > 100)
-  ) {
-    toast.error("Percentage discount must be between 0 and 100");
-    return;
-  }
-
-  if (discountType.value === "flat" && discount.value < 0) {
-    toast.error("Flat discount cannot be negative");
-    return;
-  }
-
-  try {
-    await productStore.applyDiscount(
-      selectedProduct.value.id,
-      discount.value,
-      discountType.value
-    );
-    toast.success("Discount applied successfully!");
-    selectedProduct.value.discount = discount.value;
-    selectedProduct.value.discount_type = discountType.value;
-  } catch (error) {
-    console.error("Error applying discount:", error);
-    toast.error("Failed to apply discount.");
   }
 };
 

@@ -35,6 +35,20 @@ const orderSchema = new mongoose.Schema({
   estimated_delivery_at: { type: Date, default: null },
   // When it actually arrived (set once the order reaches "delivered").
   delivered_at: { type: Date, default: null },
+  // Rider's progress before pickup (the order status itself doesn't change):
+  //   accepted — a rider took the order and is heading to the shop
+  //   at_shop  — the rider is waiting at the shop
+  // From "picked_up" on, the order status tells the story.
+  rider_stage: { type: String, enum: ['accepted', 'at_shop', null], default: null },
+  rider_accepted_at: { type: Date, default: null },
+  // Cash the rider collected from the customer (cash on delivery).
+  cash_collected: { type: Number, default: null },
+  // What the rider earned for this delivery, fixed at the moment of delivery
+  // (so later fee changes never rewrite a rider's past earnings).
+  rider_earning: { type: Number, default: null },
+  // Set when the rider on this delivery stopped sending location (alert sent);
+  // cleared as soon as a location update arrives again.
+  rider_silent_at: { type: Date, default: null },
   status_history: [{
     status: { type: String },
     at: { type: Date, default: Date.now },
@@ -43,6 +57,9 @@ const orderSchema = new mongoose.Schema({
 
 orderSchema.index({ user_id: 1 });
 orderSchema.index({ createdAt: -1 });
+// Rider app: "my orders" and the platform pool
+orderSchema.index({ rider_id: 1, status: 1 });
+orderSchema.index({ status: 1, delivery_mode: 1 });
 
 orderSchema.set('toJSON', {
   transform: (doc, ret) => { delete ret.__v; return ret; },

@@ -6,7 +6,6 @@ import { useAuthStore } from '@/stores/authStore'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
-import { Separator } from '@/components/ui/separator'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -15,7 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel
 } from '@/components/ui/dropdown-menu'
-import { Menu, User, LogOut, Settings } from 'lucide-vue-next'
+import { Menu, User, LogOut } from 'lucide-vue-next';
 
 const emit = defineEmits(['toggle-sidebar'])
 

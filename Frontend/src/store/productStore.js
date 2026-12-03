@@ -1,19 +1,12 @@
 import { defineStore } from "pinia";
 import { productApi } from "@/api/modules/product.api";
 import { queryClient } from "@/api/queries/query-client";
-import { QUERY_KEYS } from "@/api/queries/query-keys";
 
 export const useProductStore = defineStore("products", {
   state: () => ({
     activeBusinessId: null,
     businessType: null,
-    productsListBusinessId: null,
-    selectedFilter: "All",
-    searchTerm: "",
-    filters: [],
     products: [],
-    product: null,
-    number: "",
     currentPage: 0,
     totalPages: 1,
     adminProducts: [],
@@ -26,12 +19,7 @@ export const useProductStore = defineStore("products", {
 
   actions: {
     clearData() {
-      this.selectedFilter = "All";
-      this.searchTerm = "";
-      this.filters = [];
       this.products = [];
-      this.product = null;
-      this.number = "";
       this.currentPage = 0;
       this.totalPages = 1;
       this.isLoading = false;
@@ -99,10 +87,6 @@ export const useProductStore = defineStore("products", {
         const response = await productApi.getBusinessProducts(id, { search, page });
         const data = response.data.data;
         const newProducts = data.products?.data || data.products || data;
-        this.number = data.number;
-
-        const types = data.types || [];
-        this.filters = ["All", ...new Set(types.map((t) => t.type || t))];
         this.products = page === 1 ? newProducts : [...this.products, ...newProducts];
         this.currentPage = data.products?.current_page || 1;
         this.totalPages = data.products?.last_page || 1;
@@ -113,31 +97,12 @@ export const useProductStore = defineStore("products", {
       }
     },
 
-    async fetchFilters(businessId) {
-      try {
-        const response = await productApi.getTypes(businessId);
-        const types = response.data.data?.types || response.data.data || [];
-        this.filters = ["All", ...new Set(types.map((t) => t.type || t))];
-      } catch (error) {
-        console.error("Failed to fetch filters");
-      }
-    },
-
     async getProductsAdmin(id, search = "") {
       try {
         const response = await productApi.getBusinessProductsAdmin(id, { search });
         this.adminProducts = response.data.data;
       } catch (error) {
         console.error(error);
-      }
-    },
-
-    async getProduct(id, business_id) {
-      try {
-        const response = await productApi.getById(id, { business_id });
-        this.product = response.data.data;
-      } catch (error) {
-        console.error("Failed to fetch product", error);
       }
     },
 
@@ -187,20 +152,6 @@ export const useProductStore = defineStore("products", {
         console.error("Failed to apply discount", error);
         throw error;
       }
-    },
-
-    async getNumber(businessId) {
-      try {
-        const { businessApi } = await import("@/api/modules/business.api");
-        const response = await businessApi.getNumber(businessId);
-        this.number = response.data.data;
-      } catch (error) {
-        console.error("Error getting business number:", error);
-      }
-    },
-
-    async initializeBusinessData(businessId) {
-      await Promise.all([this.getNumber(businessId), this.fetchFilters(businessId)]);
     },
 
     async updateProductStatus(productId, status) {

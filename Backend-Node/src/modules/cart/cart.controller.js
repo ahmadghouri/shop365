@@ -1,4 +1,6 @@
 const Cart = require('./cart.model');
+const Product = require('../products/product.model');
+const { resolveOptions, unitPrice } = require('../orders/pricing');
 const { successResponse } = require('../../utils/api-response');
 
 function extrasKey(extras) {
@@ -7,7 +9,13 @@ function extrasKey(extras) {
 
 async function addToCart(req, res, next) {
   try {
-    const { product_id, quantity = 1, variant, extras = [] } = req.body;
+    const { product_id, quantity = 1 } = req.body;
+
+    // Size/extras are checked against the product and stored with the shop's
+    // real prices — the prices the client sends are ignored.
+    const product = await Product.findOne({ _id: product_id, deleted_at: null }).catch(() => null);
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+    const { variant, extras } = resolveOptions(product, req.body.variant, req.body.extras);
 
     // Find existing cart item with same product + variant + extras combination
     const userCart = await Cart.find({ user_id: req.user._id, product_id });
@@ -39,12 +47,15 @@ async function viewCart(req, res, next) {
     const cartItems = await Cart.find({ user_id: req.user._id })
       .populate({ path: 'product_id', populate: { path: 'business_id' } })
       .sort({ createdAt: -1 });
+    // Same pricing as checkout (product's current size/extra prices).
     const total = cartItems.reduce((sum, item) => {
       const p = item.product_id;
       if (!p) return sum;
-      const basePrice = item.variant?.price || p.final_price || p.price || 0;
-      const extrasTotal = (item.extras || []).reduce((s, e) => s + (e.price || 0), 0);
-      return sum + (basePrice + extrasTotal) * item.quantity;
+      try {
+        return sum + unitPrice(p, resolveOptions(p, item.variant, item.extras)) * item.quantity;
+      } catch {
+        return sum; // size/extra no longer exists — checkout will ask to re-add it
+      }
     }, 0);
     successResponse(res, { cartItems, total }, 'Cart retrieved successfully');
   } catch (error) { next(error); }

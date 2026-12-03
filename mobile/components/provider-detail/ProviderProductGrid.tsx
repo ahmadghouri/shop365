@@ -13,6 +13,10 @@ export type GridProduct = {
     discountType?: 'percentage' | 'flat';
     image?: any;
     imageUri?: string;
+    /** Product type (filter chip). */
+    tag?: string;
+    /** Raw API product (sizes / extras for the quick-add popup). */
+    raw?: any;
 };
 
 type ProviderProductGridProps = {
@@ -50,6 +54,7 @@ export function ProviderProductGrid({ products, onProductPress }: ProviderProduc
                                 {p ? (
                                     <ProductCard
                                         productId={p.id}
+                                        raw={p.raw}
                                         name={p.name}
                                         store={p.store}
                                         price={p.price}

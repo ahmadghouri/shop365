@@ -7,6 +7,7 @@ const Cart = require('../cart/cart.model');
 const User = require('../users/user.model');
 const { successResponse } = require('../../utils/api-response');
 const { getPaginationParams, paginateResponse } = require('../../utils/pagination');
+const { withProductFilters, pageParams, pageMeta, cleanTypes } = require('../../utils/product-pages');
 
 async function index(req, res, next) {
   try {
@@ -87,11 +88,11 @@ async function show(req, res, next) {
   try {
     const business = await Business.findById(req.params.id);
     if (!business) return res.status(404).json({ message: 'Business not found' });
-    const products = await Product.find({
-      business_id: req.params.id,
-      is_active: true,
-      deleted_at: null,
-    });
+    // ?products=0 → shop info only (the app loads products page by page from
+    // /business/:id/catalog). Without it the full list is returned, as before.
+    const products = req.query.products === '0'
+      ? []
+      : await Product.find({ business_id: req.params.id, is_active: true, deleted_at: null });
     const reviewStats = await Review.aggregate([
       { $match: { business_id: business._id } },
       { $group: { _id: null, avg_rating: { $avg: '$rating' }, count: { $sum: 1 } } },
@@ -101,6 +102,29 @@ async function show(req, res, next) {
     businessObj.reviews_count = reviewStats.length > 0 ? reviewStats[0].count : 0;
     businessObj.reviews_avg_rating = reviewStats.length > 0 ? reviewStats[0].avg_rating : 0;
     successResponse(res, businessObj, 'Business', 201);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * A shop's products, one page at a time: ?page=1&per_page=20&type=&search=
+ * → { types, products, pagination }
+ */
+async function catalog(req, res, next) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(422).json({ message: 'Invalid shop id' });
+    }
+    const base = { business_id: req.params.id, is_active: true, deleted_at: null, type: { $ne: 'easy_buy' } };
+    const filter = withProductFilters(base, req.query);
+    const paging = pageParams({ page: 1, ...req.query });
+    const [types, products, total] = await Promise.all([
+      Product.distinct('type', base).then(cleanTypes),
+      Product.find(filter).sort({ createdAt: -1, _id: -1 }).skip(paging.skip).limit(paging.perPage),
+      Product.countDocuments(filter),
+    ]);
+    successResponse(res, { types, products, pagination: pageMeta(paging, total) }, 'Shop products');
   } catch (error) {
     next(error);
   }
@@ -277,6 +301,7 @@ module.exports = {
   index,
   store,
   show,
+  catalog,
   update,
   showOwn,
   updateOwn,

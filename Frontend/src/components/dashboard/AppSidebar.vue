@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useAuthStore } from '@/stores/authStore'
-import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   LayoutGrid, Users, Store, BarChart3, ShoppingBag, Ticket,
-  GraduationCap, Image, Package, ShoppingCart, Building2, Zap,
+  GraduationCap, Image, Package, ShoppingCart, Building2,
   Percent, Star, LogOut, ChevronLeft, ChevronRight, ShoppingBasket,
   Settings, Bike, AlertTriangle
 } from 'lucide-vue-next'
@@ -29,16 +29,6 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const { user, role } = storeToRefs(authStore)
-
-const initials = computed(() => {
-  if (!user.value?.name) return 'U'
-  return user.value.name
-    .split(' ')
-    .map(n => n[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2)
-})
 
 const toggleCollapse = () => {
   emit('update:collapsed', !props.collapsed)
@@ -65,16 +55,13 @@ const adminMenuItems = [
 
 const restaurantAdminMenuItems = computed(() => {
   const items = [
-    { label: 'Orders', to: '/admin/restaurantOrders', icon: ShoppingCart },
+    { label: 'Orders', to: '/admin/orders', icon: ShoppingCart },
     { label: 'Riders', to: '/admin/riders', icon: Bike },
     { label: 'Business Settings', to: '/admin/provider-settings', icon: Settings },
     { label: 'Sub Businesses', to: '/admin/sub-business', icon: Building2 },
-    { label: 'Products', to: '/admin/restaurantAdminDashboard', icon: Package },
+    { label: 'Products', to: '/admin/menu', icon: Package },
   ]
 
-  if (user.value?.phone_no === '62222222222') {
-    items.push({ label: 'EasyBuy Products', to: '/admin/easyBuyAdminDashboard', icon: Zap })
-  }
   if (user.value?.phone_no === '62222222222') {
     items.push({ label: 'POS Products', to: '/admin/pos-products', icon: Package })
   }

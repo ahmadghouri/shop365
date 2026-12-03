@@ -1,5 +1,5 @@
 <template>
-  <div class="relative min-h-screen flex flex-col">
+  <div class="relative min-h-screen flex flex-col bg-gradient-to-b from-[#FFF3C4] via-[#FFF9E6] to-white">
     <NavBar class="sticky overflow-hidden top-0 z-50" />
 
     <div class="flex-grow">

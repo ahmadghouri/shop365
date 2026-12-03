@@ -23,11 +23,14 @@ export function FilterChips({ filters, activeFilter, onFilterPress }: FilterChip
                     return (
                         <GradientPill
                             key={filter}
-                            className="rounded-full active:opacity-70"
+                            className="shrink-0 rounded-full active:opacity-70"
                             onTouchEnd={() => onFilterPress?.(filter)}
                         >
                             <View className="h-9 items-center justify-center px-5">
-                                <Text className="font-lufga-medium text-sm text-slate-900">
+                                <Text
+                                    className="font-lufga-medium text-sm text-slate-900"
+                                    numberOfLines={1}
+                                >
                                     {filter}
                                 </Text>
                             </View>
@@ -38,11 +41,11 @@ export function FilterChips({ filters, activeFilter, onFilterPress }: FilterChip
                 return (
                     <Pressable
                         key={filter}
-                        className="h-9 items-center justify-center px-5 active:opacity-70 rounded-full"
+                        className="h-9 shrink-0 items-center justify-center px-5 active:opacity-70 rounded-full"
                         style={AppStyles.glassTag}
                         onPress={() => onFilterPress?.(filter)}
                     >
-                        <Text className="font-lufga text-sm text-slate-500">
+                        <Text className="font-lufga text-sm text-slate-500" numberOfLines={1}>
                             {filter}
                         </Text>
                     </Pressable>

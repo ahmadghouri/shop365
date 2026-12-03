@@ -63,7 +63,7 @@
         <p class="text-sm font-light text-gray-500 text-center mt-4">
           Remember your password?
           <router-link
-            to="/userlogin"
+            to="/login"
             class="font-medium text-yellow-600 hover:underline"
           >
             Log In
@@ -95,7 +95,7 @@ const router = useRouter();
 
 const resetMutation = useMutation({
   mutationFn: (data) => authApi.updatePassword(data),
-  onSuccess: () => router.push("/userlogin"),
+  onSuccess: () => router.push("/login"),
   onError: (error) => {
     if (error.response) {
       const responseData = error.response.data;

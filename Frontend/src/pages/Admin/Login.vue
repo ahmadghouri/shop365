@@ -63,9 +63,9 @@ const login = async () => {
     if (result.role === "admin") {
       router.push("/admin/dashboard");
     } else if (result.role === "restaurant_admin") {
-      router.push("/admin/restaurantAdminDashboard");
+      router.push("/admin/menu");
     } else {
-      router.push("/admin");
+      router.push("/admin/login");
     }
   } else {
     error.value = result.error;

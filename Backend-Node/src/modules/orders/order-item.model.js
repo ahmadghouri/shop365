@@ -3,8 +3,18 @@ const mongoose = require('mongoose');
 const orderItemSchema = new mongoose.Schema({
   order_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true },
   product_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
+  // Unit price charged: chosen size (or base) after discount + extras
   price: { type: Number, required: true },
   quantity: { type: Number, required: true },
+  // What the customer picked, with the prices charged at order time
+  variant: {
+    type: { id: String, name: String, price: Number },
+    default: undefined,
+  },
+  extras: {
+    type: [{ _id: false, id: String, name: String, price: Number }],
+    default: undefined,
+  },
 }, { timestamps: true });
 
 orderItemSchema.index({ order_id: 1 });

@@ -9,7 +9,10 @@ import {
     useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ShoppingBag, Store } from 'lucide-react-native';
 import { AppBackground } from '@/components/AppBackground';
+import { AnimatedEmptyArt } from '@/components/reusable/AnimatedEmptyArt';
+import { GradientPill } from '@/components/reusable/GradientPill';
 import { PageHeader } from '@/components/reusable/PageHeader';
 import { useOrders } from '@/api/orders/useOrderQueries';
 import type { Order } from '@/api/orders/order.service';
@@ -64,18 +67,27 @@ export function OrderHistoryPage({ onBack, onTrackOrder }: OrderHistoryPageProps
                         </Pressable>
                     </View>
                 ) : orders.length === 0 ? (
-                    <View className={`flex-1 items-center justify-center ${contentPaddingX}`}>
-                        <Text className={`${isTinyScreen ? 'text-3xl' : 'text-4xl'} mb-4`}>🛍️</Text>
+                    <View className={`flex-1 items-center pt-16 ${contentPaddingX}`}>
+                        <AnimatedEmptyArt Icon={ShoppingBag} />
                         <Text
-                            className={`${isTinyScreen ? 'text-base' : 'text-lg'} font-lufga-semibold text-slate-700`}
+                            className={`mt-7 text-center font-lufga-bold text-slate-950 ${isTinyScreen ? 'text-lg' : 'text-xl'}`}
                         >
                             No orders yet
                         </Text>
-                        <Text
-                            className={`${isTinyScreen ? 'text-xs' : 'text-sm'} font-lufga text-slate-400 text-center mt-1`}
-                        >
-                            Your order history will appear here.
+                        <Text className="mt-2 max-w-[280px] text-center text-sm leading-5 font-lufga text-slate-500">
+                            Hungry or need groceries? Your orders and their live status will show up here.
                         </Text>
+                        {onBack ? (
+                            <GradientPill className="mt-7 h-12 rounded-full">
+                                <Pressable
+                                    onPress={onBack}
+                                    className="flex-1 flex-row items-center justify-center px-7 active:opacity-80"
+                                >
+                                    <Store size={17} color="#171717" />
+                                    <Text className="ml-2 text-sm font-lufga-bold text-slate-950">Start shopping</Text>
+                                </Pressable>
+                            </GradientPill>
+                        ) : null}
                     </View>
                 ) : (
                     <ScrollView

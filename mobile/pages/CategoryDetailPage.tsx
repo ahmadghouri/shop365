@@ -18,7 +18,7 @@ import { SearchBar } from '@/components/category/SearchBar';
 import { FilterChips } from '@/components/category/FilterChips';
 import { ProductCard } from '@/components/reusable/ProductCard';
 import { CategoryProviders } from '@/components/provider-detail/CategoryProviders';
-import { useCategoryProducts } from '@/api/home/useHomeQueries';
+import { useCategoryProductsPaged } from '@/api/home/useHomeQueries';
 import { API_BASE_URL } from '@/api/client';
 
 type Product = {
@@ -32,6 +32,8 @@ type Product = {
     image?: any;
     imageUri?: string;
     tag?: string;
+    /** Raw API product (sizes / extras for the quick-add popup). */
+    raw?: any;
 };
 
 type CategoryDetailPageProps = {
@@ -94,6 +96,12 @@ export function CategoryDetailPage({
             setSearchVisible(true);
         }
         lastY.current = y;
+
+        // Near the bottom → load the next 20 products.
+        const { layoutMeasurement, contentSize } = e.nativeEvent;
+        if (layoutMeasurement.height + y >= contentSize.height - 800 && hasNextPage && !isFetchingNextPage) {
+            fetchNextPage();
+        }
     };
 
     useEffect(() => {
@@ -107,10 +115,18 @@ export function CategoryDetailPage({
         return () => clearTimeout(timer);
     }, [activeFilter]);
 
-    const { data, isLoading, isError, refetch } = useCategoryProducts(
-        categoryId,
-        debouncedFilter,
-        debouncedSearch
+    const paged = useCategoryProductsPaged(categoryId, debouncedFilter, debouncedSearch);
+    const { isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = paged;
+    // Same shape as before: types from the first page, products from every page loaded so far.
+    const data = useMemo(
+        () =>
+            paged.data
+                ? {
+                      types: paged.data.pages[0]?.types || [],
+                      products: paged.data.pages.flatMap((pg) => pg.products || []),
+                  }
+                : undefined,
+        [paged.data],
     );
 
     const filters = useMemo(
@@ -142,6 +158,7 @@ export function CategoryDetailPage({
                     tag: product.type,
                     imageUri,
                     image: imageUri ? { uri: imageUri } : undefined,
+                    raw: product,
                 };
             }),
         [data?.products]
@@ -252,6 +269,8 @@ export function CategoryDetailPage({
                                             <View className="flex-1">
                                                 <ProductCard
                                                     key={row[0].id}
+                                                    productId={row[0].id}
+                                                    raw={row[0].raw}
                                                     name={row[0].name}
                                                     store={row[0].store}
                                                     price={row[0].price}
@@ -271,6 +290,8 @@ export function CategoryDetailPage({
                                             <View className="flex-1">
                                                 <ProductCard
                                                     key={row[1].id}
+                                                    productId={row[1].id}
+                                                    raw={row[1].raw}
                                                     name={row[1].name}
                                                     store={row[1].store}
                                                     price={row[1].price}
@@ -292,6 +313,11 @@ export function CategoryDetailPage({
                         </View>
                     )}
 
+                    {isFetchingNextPage && (
+                        <View className="items-center py-4">
+                            <ActivityIndicator color="#EAB308" />
+                        </View>
+                    )}
                     <View className="h-6" />
                 </ScrollView>
             </SafeAreaView>

@@ -18,6 +18,13 @@ let soundOn = true;
 // so the socket alert must not add a second (local) notification.
 let pushRegistered = false;
 
+/**
+ * Expo Go doesn't support push notifications (or setting up channels) on
+ * Android — those calls fail there. Real APK / development builds are fine.
+ */
+const isExpoGo =
+    Constants.executionEnvironment === 'storeClient' || (Constants as any).appOwnership === 'expo';
+
 Notifications.setNotificationHandler({
     handleNotification: async () => ({
         shouldShowBanner: true,
@@ -39,20 +46,29 @@ export async function setAlertSound(on: boolean) {
 
 /** Ask for notification permission and set up the loud Android channel. */
 export async function prepareAlerts(): Promise<boolean> {
-    if (Platform.OS === 'android') {
-        // "default" is the channel Expo pushes use when none is given.
-        await Notifications.setNotificationChannelAsync('default', {
-            name: 'New orders',
-            importance: Notifications.AndroidImportance.MAX,
-            sound: 'default',
-            vibrationPattern: [0, 400, 200, 400],
-            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-        });
+    if (Platform.OS === 'android' && !isExpoGo) {
+        try {
+            // "default" is the channel Expo pushes use when none is given.
+            await Notifications.setNotificationChannelAsync('default', {
+                name: 'New orders',
+                importance: Notifications.AndroidImportance.MAX,
+                sound: 'default',
+                vibrationPattern: [0, 400, 200, 400],
+                lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+            });
+        } catch (err: any) {
+            // Alerts still work through the app's own vibration + banner.
+            console.warn('Could not set up the alert channel:', err?.message);
+        }
     }
-    const current = await Notifications.getPermissionsAsync();
-    if (current.granted) return true;
-    const asked = await Notifications.requestPermissionsAsync();
-    return asked.granted;
+    try {
+        const current = await Notifications.getPermissionsAsync();
+        if (current.granted) return true;
+        const asked = await Notifications.requestPermissionsAsync();
+        return asked.granted;
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -61,6 +77,7 @@ export async function prepareAlerts(): Promise<boolean> {
  * Without it the app still alerts while open (socket), just not in background.
  */
 export async function registerPushToken(): Promise<boolean> {
+    if (isExpoGo) return false; // no remote push in Expo Go — the socket still alerts while open
     try {
         const projectId =
             (Constants.expoConfig?.extra as any)?.eas?.projectId ?? Constants.easConfig?.projectId;

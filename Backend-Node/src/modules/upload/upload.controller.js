@@ -9,6 +9,7 @@ const ALLOWED_FOLDERS = new Set([
   'products',
   'carousel',
   'prescriptions',
+  'payments',
   'misc',
 ]);
 

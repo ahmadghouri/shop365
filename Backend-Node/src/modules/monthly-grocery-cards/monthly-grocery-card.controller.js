@@ -406,7 +406,30 @@ async function removeItem(req, res, next) {
   }
 }
 
+async function placeOrder(req, res, next) {
+  try {
+    if (!isObjectId(req.params.cardId)) {
+      return errorResponse(res, "Invalid card ID", 422);
+    }
+    const addressId = req.body?.address_id;
+    if (addressId && !isObjectId(addressId)) {
+      return errorResponse(res, "Invalid address ID", 422);
+    }
+    const orderService = require("../orders/order.service");
+    const orders = await orderService.placeMonthlyPackageOrder(req.user._id, req.params.cardId, {
+      address_id: addressId,
+      payment_method: req.body?.payment_method,
+      payment_screenshot: req.body?.payment_screenshot,
+    });
+    successResponse(res, { orders }, "Monthly package ordered");
+  } catch (error) {
+    if (error.statusCode) return errorResponse(res, error.message, error.statusCode);
+    next(error);
+  }
+}
+
 module.exports = {
+  placeOrder,
   listCards,
   createCard,
   getCard,

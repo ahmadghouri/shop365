@@ -27,6 +27,8 @@ export function MinimumOrderNotMetModal({
       transparent
       animationType="fade"
       onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
     >
       <Pressable
         className="flex-1 items-center justify-center bg-black/50 px-6"

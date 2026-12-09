@@ -11,6 +11,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useKeyboardAwareScroll } from '@/lib/useKeyboardAwareScroll';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { AppBackground } from '@/components/AppBackground';
 import { GradientPill } from '@/components/reusable/GradientPill';
@@ -25,6 +26,8 @@ import {
 } from '@/lib/pakistanPhone';
 
 export function AuthScreen() {
+    // Login + register forms: keep the focused box above the keyboard.
+    const { keyboard, scrollProps } = useKeyboardAwareScroll();
     const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
     const [phone, setPhone] = useState('');
     const [password, setPassword] = useState('');
@@ -71,13 +74,11 @@ export function AuthScreen() {
     return (
         <AppBackground>
             <SafeAreaView className="flex-1" edges={['top', 'left', 'right']}>
-                <KeyboardAvoidingView
-                    className="flex-1"
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                >
+                <View className="flex-1">
                     <ScrollView
+                        {...scrollProps}
                         className="flex-1 px-6"
-                        contentContainerStyle={{ paddingTop: 48, paddingBottom: 32 }}
+                        contentContainerStyle={{ paddingTop: 48, paddingBottom: 32 + keyboard }}
                         showsVerticalScrollIndicator={false}
                     >
                         {/* Header */}
@@ -223,7 +224,7 @@ export function AuthScreen() {
                             )}
                         </View>
                     </ScrollView>
-                </KeyboardAvoidingView>
+                </View>
             </SafeAreaView>
         </AppBackground>
     );

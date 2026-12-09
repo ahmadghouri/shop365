@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { MapPin, Trash2 } from "lucide-react-native";
 import * as Location from "expo-location";
 import { AddAddressModal } from "@/components/AddAddressModal";
 import { AddressCard } from "@/components/addresses/AddressCard";
 import { UseLiveLocationButton } from "@/components/addresses/UseLiveLocationButton";
 import { AddNewAddressButton } from "@/components/addresses/AddNewAddressButton";
+import { ConfirmActionModal } from "@/components/reusable/ConfirmActionModal";
 import {
   useAddresses,
   useActivateAddress,
@@ -28,6 +30,7 @@ export function LocationAddressManager({ onAddressSelected, onAddressChanged }: 
   const [showModal, setShowModal] = useState(false);
   const [editingAddress, setEditingAddress] = useState<Address | null>(null);
   const [addingLive, setAddingLive] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Address | null>(null);
 
   useEffect(() => {
     Location.getForegroundPermissionsAsync().then(({ granted }) =>
@@ -55,15 +58,13 @@ export function LocationAddressManager({ onAddressSelected, onAddressChanged }: 
     onAddressSelected?.(addr);
   };
 
-  const handleDelete = (addr: Address) => {
-    Alert.alert("Remove address?", `"${addr.label}" will be deleted.`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Remove",
-        style: "destructive",
-        onPress: () => deleteMutation.mutate(addr._id),
-      },
-    ]);
+  const handleDelete = (addr: Address) => setPendingDelete(addr);
+
+  const confirmDelete = () => {
+    if (!pendingDelete) return;
+    deleteMutation.mutate(pendingDelete._id, {
+      onSettled: () => setPendingDelete(null),
+    });
   };
 
   const handleUseLiveLocation = async () => {
@@ -145,6 +146,33 @@ export function LocationAddressManager({ onAddressSelected, onAddressChanged }: 
         editingAddress={editingAddress}
         onSaved={onAddressChanged}
       />
+
+      <ConfirmActionModal
+        visible={!!pendingDelete}
+        icon={<Trash2 size={24} color="#EF4444" />}
+        title="Remove address?"
+        message="This address will be deleted from your saved addresses."
+        confirmLabel="Remove"
+        loading={deleteMutation.isPending}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={confirmDelete}
+      >
+        {pendingDelete && (
+          <View className="flex-row items-center rounded-2xl border border-slate-100 bg-slate-50 p-3">
+            <View className="mr-3 h-10 w-10 items-center justify-center rounded-full bg-amber-100">
+              <MapPin size={18} color="#EAB308" />
+            </View>
+            <View className="flex-1">
+              <Text className="font-lufga-semibold text-slate-900" numberOfLines={1}>
+                {pendingDelete.label}
+              </Text>
+              <Text className="mt-0.5 text-xs font-lufga text-slate-500" numberOfLines={2}>
+                {pendingDelete.address}
+              </Text>
+            </View>
+          </View>
+        )}
+      </ConfirmActionModal>
     </View>
   );
 }

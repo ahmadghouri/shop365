@@ -13,7 +13,7 @@ type OrderSuccessModalProps = {
 /** A friendly "order placed" confirmation shown after checkout. */
 export function OrderSuccessModal({ visible, onViewOrders, onContinue }: OrderSuccessModalProps) {
     return (
-        <Modal visible={visible} transparent animationType="fade" onRequestClose={onContinue}>
+        <Modal visible={visible} transparent animationType="fade" onRequestClose={onContinue} statusBarTranslucent navigationBarTranslucent>
             <View className="flex-1 items-center justify-center bg-black/50 px-8">
                 <View className="w-full items-center rounded-3xl bg-white px-6 pb-6 pt-8">
                     {/* Success check */}

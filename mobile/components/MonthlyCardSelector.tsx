@@ -1,4 +1,5 @@
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, ChevronDown, Plus, ShoppingBasket, X } from 'lucide-react-native';
 import type { MonthlyGroceryCard } from '@/api/monthly-grocery/monthly-grocery.service';
 
@@ -21,6 +22,7 @@ export function MonthlyCardSelector({
     onSelect,
     onCreate,
 }: MonthlyCardSelectorProps) {
+    const insets = useSafeAreaInsets();
     const selected = cards.find((card) => card._id === selectedCardId);
 
     return (
@@ -41,9 +43,9 @@ export function MonthlyCardSelector({
                 <ChevronDown size={19} color="#64748b" />
             </Pressable>
 
-            <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
+            <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
                 <Pressable className="flex-1 justify-end bg-black/40" onPress={onClose}>
-                    <Pressable className="max-h-[70%] rounded-t-[30px] bg-white px-5 pb-8 pt-4" onPress={() => { }}>
+                    <Pressable className="max-h-[70%] rounded-t-[30px] bg-white px-5 pt-4" style={{ paddingBottom: insets.bottom + 24 }} onPress={() => { }}>
                         <View className="mb-4 flex-row items-center justify-between">
                             <View>
                                 <Text className="text-xl font-lufga-bold text-slate-900">Choose a card</Text>

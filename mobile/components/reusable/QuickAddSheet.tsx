@@ -111,7 +111,7 @@ export function QuickAddSheet({ product, store, image, imageUri, onClose, onAdde
     };
 
     return (
-        <Modal visible={!!product} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
+        <Modal visible={!!product} transparent animationType="slide" onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
             <View className="flex-1 justify-end">
                 <Pressable className="absolute inset-0 bg-black/40" onPress={close} accessibilityLabel="Close" />
                 <View

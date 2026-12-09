@@ -30,6 +30,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "# WorkManager (used by expo-notifications) creates its Room database by name at runtime; R8 must not strip it or the release app crashes on launch.\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.impl.WorkDatabase_Impl { *; }\n-keep class androidx.work.** { *; }\n-keep class androidx.room.** { *; }\n-dontwarn androidx.room.paging.**"
+          }
+        }
+      ],
       "expo-status-bar",
       [
         "expo-location",

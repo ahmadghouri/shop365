@@ -1,4 +1,5 @@
 import { Modal, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft } from 'lucide-react-native';
 import { LocationAddressManager } from '@/components/LocationAddressManager';
 import type { Address } from '@/api/addresses/address.service';
@@ -25,11 +26,12 @@ export function PackageAddressModal({
     onAddressSelected,
     onAddressChanged,
 }: Props) {
+    const insets = useSafeAreaInsets();
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
             <Pressable className="flex-1 justify-end bg-black/45" onPress={onClose}>
                 <Pressable
-                    style={{ paddingHorizontal: pad, paddingBottom: isTiny ? 24 : 32, paddingTop: isTiny ? 14 : 16 }}
+                    style={{ paddingHorizontal: pad, paddingBottom: insets.bottom + (isTiny ? 20 : 28), paddingTop: isTiny ? 14 : 16 }}
                     className="max-h-[78%] rounded-t-[32px] bg-white"
                     onPress={(event) => event.stopPropagation()}
                 >

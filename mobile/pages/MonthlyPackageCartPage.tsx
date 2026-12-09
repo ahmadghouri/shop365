@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, MapPin } from 'lucide-react-native';
 import { AppBackground } from '@/components/AppBackground';
 import { LocationAddressManager } from '@/components/LocationAddressManager';
@@ -22,6 +22,7 @@ import {
 type MonthlyPackageCartPageProps = {
     card: MonthlyGroceryCard;
     onBack: () => void;
+    onCheckout: () => void;
 };
 
 function itemPrice(item: MonthlyGroceryItem) {
@@ -29,7 +30,8 @@ function itemPrice(item: MonthlyGroceryItem) {
     return Number(product?.final_price ?? product?.price ?? 0) * item.quantity;
 }
 
-export function MonthlyPackageCartPage({ card, onBack }: MonthlyPackageCartPageProps) {
+export function MonthlyPackageCartPage({ card, onBack, onCheckout }: MonthlyPackageCartPageProps) {
+    const insets = useSafeAreaInsets();
     const linkedAddress = typeof card.address_id === 'object' && card.address_id ? card.address_id : null;
     const linkedAddressId = linkedAddress?._id || (typeof card.address_id === 'string' ? card.address_id : null);
     const [showAddressModal, setShowAddressModal] = useState(false);
@@ -177,9 +179,7 @@ export function MonthlyPackageCartPage({ card, onBack }: MonthlyPackageCartPageP
                 {/* ── Checkout bar (same as My Cart) ── */}
                 <CartCheckoutBar
                     total={total}
-                    onCheckout={() =>
-                        Alert.alert('Monthly Package Checkout', `${card.name} is ready for checkout.`)
-                    }
+                    onCheckout={onCheckout}
                 />
             </SafeAreaView>
 
@@ -189,10 +189,12 @@ export function MonthlyPackageCartPage({ card, onBack }: MonthlyPackageCartPageP
                 transparent
                 animationType="slide"
                 onRequestClose={() => setShowAddressModal(false)}
+                statusBarTranslucent
+                navigationBarTranslucent
             >
                 <Pressable className="flex-1 justify-end bg-black/45" onPress={() => setShowAddressModal(false)}>
                     <Pressable
-                        style={{ paddingHorizontal: pad, paddingBottom: isTiny ? 24 : 32, paddingTop: isTiny ? 14 : 16 }}
+                        style={{ paddingHorizontal: pad, paddingBottom: insets.bottom + (isTiny ? 20 : 28), paddingTop: isTiny ? 14 : 16 }}
                         className="max-h-[78%] rounded-t-[32px] bg-white"
                         onPress={(event) => event.stopPropagation()}
                     >

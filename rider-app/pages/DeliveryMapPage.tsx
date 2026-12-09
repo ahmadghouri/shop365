@@ -12,6 +12,7 @@ import {
     Wallet,
 } from 'lucide-react-native';
 import { GradientPill } from '@/components/reusable/GradientPill';
+import { SwipeButton } from '@/components/reusable/SwipeButton';
 import { DestinationPin } from '@/components/map/DestinationPin';
 import { RiderPin } from '@/components/map/RiderPin';
 import { StatusBadge } from '@/components/reusable/StatusBadge';
@@ -49,7 +50,7 @@ type Props = {
     order: RiderOrder;
     busy: boolean;
     /** The rider's next step (Arrived at Shop / Picked Up / Start Delivery / Mark Delivered). */
-    action?: { label: string };
+    action?: { label: string; status?: string };
     /** Send GPS to the server from here (off when background tracking already does). */
     reportLocation?: boolean;
     onBack: () => void;
@@ -337,15 +338,14 @@ export function DeliveryMapPage({ order, busy, action, reportLocation = true, on
                         <Navigation size={18} color="#b77900" />
                     </Pressable>
                     {action ? (
-                        <Pressable className="flex-1 active:opacity-80" disabled={busy} onPress={onAction}>
-                            <GradientPill className="h-12 rounded-full">
-                                <View className="flex-1 items-center justify-center">
-                                    <Text className="text-sm font-bold text-slate-950">
-                                        {busy ? 'Please wait…' : action.label}
-                                    </Text>
-                                </View>
-                            </GradientPill>
-                        </Pressable>
+                        <View className="flex-1">
+                            <SwipeButton
+                                label={action.label}
+                                busy={busy}
+                                tone={action.status === 'delivered' ? 'success' : 'primary'}
+                                onComplete={onAction}
+                            />
+                        </View>
                     ) : null}
                 </View>
 

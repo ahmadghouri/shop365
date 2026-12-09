@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useKeyboardHeight } from '@/lib/useKeyboardHeight';
 import { X } from 'lucide-react-native';
 import { GradientPill } from '@/components/reusable/GradientPill';
 import { StarRating } from '@/components/orders/StarRating';
@@ -29,6 +30,7 @@ export function ReviewModal({
     onClose,
     onSubmitted,
 }: ReviewModalProps) {
+    const keyboard = useKeyboardHeight();
     const [orderRating, setOrderRating] = useState(0);
     const [orderComment, setOrderComment] = useState('');
     const [riderRating, setRiderRating] = useState(0);
@@ -82,8 +84,8 @@ export function ReviewModal({
     };
 
     return (
-        <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-            <View className="flex-1 items-center justify-center bg-black/50 px-6">
+        <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+            <View className="flex-1 items-center justify-center bg-black/50 px-6" style={{ paddingBottom: keyboard, paddingTop: keyboard ? 40 : 0 }}>
                 <View className="max-h-[85%] w-full max-w-md rounded-3xl bg-white p-6">
                     <View className="flex-row items-center justify-between">
                         <Text className="text-xl font-lufga-bold text-slate-900">

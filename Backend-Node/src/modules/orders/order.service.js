@@ -109,18 +109,69 @@ class OrderService {
       throw err;
     }
 
+    const { orders, usedItems } = await this.createOrders(userId, cartItems, data, {
+      linkPrescription: true,
+    });
+
+    // Only the placed items leave the cart; excluded vendors stay for next time
+    await Cart.deleteMany({ user_id: userId, _id: { $in: usedItems.map((i) => i._id) } });
+    return orders;
+  }
+
+  /**
+   * Order a monthly package (grocery list). Same pricing, minimum-order and
+   * delivery rules as the cart; the list itself is kept for next month and
+   * the customer's cart is not touched.
+   */
+  async placeMonthlyPackageOrder(userId, cardId, data = {}) {
+    const MonthlyGroceryCard = require("../monthly-grocery-cards/monthly-grocery-card.model");
+    const card = await MonthlyGroceryCard.findOne({ _id: cardId, user_id: userId }).populate({
+      path: "items.product_id",
+      populate: { path: "business_id" },
+    });
+    if (!card) {
+      throw Object.assign(new Error("Monthly package not found"), { statusCode: 404 });
+    }
+    const items = card.items
+      .filter((i) => i.product_id && i.product_id.business_id)
+      .map((i) => ({
+        _id: i._id,
+        product_id: i.product_id,
+        quantity: i.quantity,
+        variant: i.variant?.name ? { name: i.variant.name } : undefined,
+        extras: [],
+      }));
+    if (!items.length) {
+      throw Object.assign(new Error("This package has no products"), { statusCode: 400 });
+    }
+
+    const { orders } = await this.createOrders(
+      userId,
+      items,
+      { ...data, address_id: data.address_id || card.address_id },
+      { userTitle: "Monthly package ordered 📦", userBody: `Your "${card.name}" package has been ordered.` },
+    );
+    return orders;
+  }
+
+  /**
+   * Turn a list of items ({ _id, product_id (populated with business_id),
+   * quantity, variant, extras }) into one order per shop.
+   */
+  async createOrders(userId, sourceItems, data, opts = {}) {
+    const cartItems = sourceItems;
     const excludedIds = new Set(
       (data.excluded_business_ids || []).map((id) => String(id)),
     );
 
     // Group by business (skip vendors the user chose to exclude for THIS order)
     const groups = {};
-    const usedCartIds = [];
+    const usedItems = [];
     for (const item of cartItems) {
       const p = item.product_id;
       const bid = (p.business_id?._id || p.business_id).toString();
       if (excludedIds.has(bid)) continue;
-      usedCartIds.push(item._id);
+      usedItems.push(item);
       if (!groups[bid]) groups[bid] = { items: [], business: p.business_id };
       groups[bid].items.push(item);
     }
@@ -157,6 +208,18 @@ class OrderService {
           statusCode: 400,
         });
       }
+    }
+
+    // Payment: cash on delivery, or an online transfer with proof.
+    const paymentMethod = ["cod", "jazzcash", "meezan"].includes(data.payment_method)
+      ? data.payment_method
+      : "cod";
+    const paymentScreenshot =
+      paymentMethod !== "cod" && typeof data.payment_screenshot === "string" && /^https?:\/\//.test(data.payment_screenshot)
+        ? data.payment_screenshot
+        : null;
+    if (paymentMethod !== "cod" && !paymentScreenshot) {
+      throw Object.assign(new Error("Please upload a screenshot of your payment."), { statusCode: 400 });
     }
 
     // Resolve the delivery address chosen at checkout. Fall back to the user's
@@ -223,6 +286,8 @@ class OrderService {
         delivery_fee: deliveryFee,
         voucher_id: voucher?._id,
         address_id: chosenAddress?._id || null,
+        payment_method: paymentMethod,
+        payment_screenshot: paymentScreenshot,
         delivery_mode: deliveryMode,
         estimated_delivery_at: estimateDeliveryAt("pending", placedAt),
         status_history: [{ status: "pending", at: placedAt }],
@@ -243,7 +308,7 @@ class OrderService {
       );
 
       // Link prescription
-      const presc = await Perscription.findOne({
+      const presc = opts.linkPrescription && await Perscription.findOne({
         user_id: userId,
         order_id: { $exists: false },
         status: "pending",
@@ -272,19 +337,16 @@ class OrderService {
       }
     }
 
-    // Only the placed items leave the cart; excluded vendors stay for next time
-    await Cart.deleteMany({ user_id: userId, _id: { $in: usedCartIds } });
-
     // Notify user — one notification for the batch
     notifyUser(userId, {
       type: "order",
-      title: "Order Placed 🛒",
-      body: `Your order${orders.length > 1 ? "s have" : " has"} been placed and is being prepared.`,
+      title: opts.userTitle || "Order Placed 🛒",
+      body: opts.userBody || `Your order${orders.length > 1 ? "s have" : " has"} been placed and is being prepared.`,
       reference_id: orders[0]._id,
       reference_type: "order",
     });
 
-    return orders;
+    return { orders, usedItems };
   }
 
   async viewOrders(userId) {

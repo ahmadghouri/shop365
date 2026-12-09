@@ -202,6 +202,8 @@ export function EditProfilePage({ onBack }: EditProfilePageProps) {
                     transparent
                     animationType="fade"
                     onRequestClose={() => setShowDatePicker(false)}
+                    statusBarTranslucent
+                    navigationBarTranslucent
                 >
                     <Pressable className="flex-1 items-center justify-center bg-black/45 px-5" onPress={() => setShowDatePicker(false)}>
                         <Pressable className="w-full rounded-3xl bg-white p-5" onPress={(event) => event.stopPropagation()}>

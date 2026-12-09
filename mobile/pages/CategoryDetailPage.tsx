@@ -18,6 +18,7 @@ import { SearchBar } from '@/components/category/SearchBar';
 import { FilterChips } from '@/components/category/FilterChips';
 import { ProductCard } from '@/components/reusable/ProductCard';
 import { CategoryProviders } from '@/components/provider-detail/CategoryProviders';
+import { CategoryShopsPage } from './CategoryShopsPage';
 import { useCategoryProductsPaged } from '@/api/home/useHomeQueries';
 import { API_BASE_URL } from '@/api/client';
 
@@ -64,6 +65,7 @@ export function CategoryDetailPage({
     onProviderPress,
 }: CategoryDetailPageProps) {
     const [search, setSearch] = useState('');
+    const [showAllShops, setShowAllShops] = useState(false);
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [activeFilter, setActiveFilter] = useState('All');
     // Filter that actually drives the API call — updated ~1s after the user
@@ -164,6 +166,17 @@ export function CategoryDetailPage({
         [data?.products]
     );
 
+    if (showAllShops) {
+        return (
+            <CategoryShopsPage
+                categoryId={categoryId}
+                title={title}
+                onBack={() => setShowAllShops(false)}
+                onProviderPress={onProviderPress}
+            />
+        );
+    }
+
     return (
         <AppBackground>
             <SafeAreaView className="flex-1" edges={['top', 'left', 'right']}>
@@ -235,7 +248,11 @@ export function CategoryDetailPage({
                     scrollEventThrottle={16}
                 >
                     {/* Providers in this category — filtered on the backend */}
-                    <CategoryProviders categoryId={categoryId} onProviderPress={onProviderPress} />
+                    <CategoryProviders
+                        categoryId={categoryId}
+                        onProviderPress={onProviderPress}
+                        onSeeAll={() => setShowAllShops(true)}
+                    />
 
                     {isLoading ? (
                         <View className="items-center py-12">

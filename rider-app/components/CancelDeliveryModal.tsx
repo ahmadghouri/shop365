@@ -10,6 +10,7 @@ import {
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardHeight } from '@/lib/useKeyboardHeight';
 import { AlertTriangle, Check, X } from 'lucide-react-native';
 
 const REASONS = [
@@ -36,6 +37,7 @@ type Props = {
  */
 export function CancelDeliveryModal({ visible, orderLabel, busy, error, onClose, onSubmit }: Props) {
     const insets = useSafeAreaInsets();
+    const keyboard = useKeyboardHeight();
     const [choice, setChoice] = useState<string | null>(null);
     const [details, setDetails] = useState('');
     const [localError, setLocalError] = useState('');
@@ -62,15 +64,15 @@ export function CancelDeliveryModal({ visible, orderLabel, busy, error, onClose,
     };
 
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
             <KeyboardAvoidingView
                 className="flex-1"
-                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                enabled={false}
             >
                 <Pressable className="flex-1 bg-black/40" onPress={busy ? undefined : onClose} />
                 <View
                     className="rounded-t-[32px] bg-white px-5 pt-3"
-                    style={{ paddingBottom: insets.bottom + 20 }}
+                    style={{ paddingBottom: keyboard ? keyboard + 16 : insets.bottom + 20 }}
                 >
                     <View className="mb-4 items-center">
                         <View className="h-1.5 w-12 rounded-full bg-slate-200" />

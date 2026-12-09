@@ -464,6 +464,7 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
             animationType="slide"
             presentationStyle="fullScreen"
             statusBarTranslucent
+            navigationBarTranslucent
             onRequestClose={onClose}
         >
             <View className="flex-1 bg-slate-100">

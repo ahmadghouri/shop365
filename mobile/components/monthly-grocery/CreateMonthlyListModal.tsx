@@ -9,7 +9,10 @@ import {
     Switch,
     View,
 } from 'react-native';
-import { Plus, X } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardHeight } from '@/lib/useKeyboardHeight';
+import { Check, Plus, X } from 'lucide-react-native';
+import { GradientPill } from '@/components/reusable/GradientPill';
 import type { MonthlyGroceryCard } from '@/api/monthly-grocery/monthly-grocery.service';
 import { useCreateMonthlyGroceryCard, useUpdateMonthlyGroceryCard } from '@/api/monthly-grocery/useMonthlyGroceryQueries';
 
@@ -22,6 +25,8 @@ type CreateMonthlyListModalProps = {
 };
 
 export function CreateMonthlyListModal({ visible, onClose, onCreated, editingCard, onUpdated }: CreateMonthlyListModalProps) {
+    const insets = useSafeAreaInsets();
+    const keyboard = useKeyboardHeight();
     const [newName, setNewName] = useState('');
     const [autoOrderEnabled, setAutoOrderEnabled] = useState(false);
     const createCard = useCreateMonthlyGroceryCard();
@@ -54,9 +59,9 @@ export function CreateMonthlyListModal({ visible, onClose, onCreated, editingCar
     };
 
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
             <Pressable className="flex-1 justify-end bg-black/40" onPress={onClose}>
-                <Pressable className="rounded-t-[32px] bg-white px-5 pb-9 pt-4" onPress={() => { }}>
+                <Pressable className="rounded-t-[32px] bg-white px-5 pt-4" style={{ paddingBottom: keyboard ? keyboard + 16 : insets.bottom + 28 }} onPress={() => { }}>
                     <View className="mb-6 flex-row items-center justify-between">
                         <View>
                             <Text className="text-2xl font-lufga-bold text-slate-950">{editingCard ? 'Edit List' : 'Create New List'}</Text>
@@ -90,18 +95,20 @@ export function CreateMonthlyListModal({ visible, onClose, onCreated, editingCar
                             thumbColor={autoOrderEnabled ? '#171717' : '#f8fafc'}
                         />
                     </View>
-                    <Pressable
-                        disabled={createCard.isPending || updateCard.isPending}
-                        className="mt-6 flex-row items-center justify-center rounded-full bg-[#FFC400] py-4 disabled:opacity-60"
-                        onPress={handleCreate}
-                    >
-                        {createCard.isPending || updateCard.isPending ? <ActivityIndicator color="#171717" /> : (
-                            <>
-                                <Plus size={19} color="#171717" />
-                                <Text className="ml-2 font-lufga-bold text-slate-950">{editingCard ? 'Save Changes' : 'Create List'}</Text>
-                            </>
-                        )}
-                    </Pressable>
+                    <GradientPill className="mt-6 h-14 rounded-full">
+                        <Pressable
+                            disabled={createCard.isPending || updateCard.isPending}
+                            className="flex-1 flex-row items-center justify-center active:opacity-80"
+                            onPress={handleCreate}
+                        >
+                            {createCard.isPending || updateCard.isPending ? <ActivityIndicator color="#171717" /> : (
+                                <>
+                                    {editingCard ? <Check size={19} color="#171717" /> : <Plus size={19} color="#171717" />}
+                                    <Text className="ml-2 text-base font-lufga-bold text-slate-950">{editingCard ? 'Save Changes' : 'Create List'}</Text>
+                                </>
+                            )}
+                        </Pressable>
+                    </GradientPill>
                 </Pressable>
             </Pressable>
         </Modal>

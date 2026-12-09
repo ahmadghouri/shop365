@@ -17,12 +17,14 @@ import {
     Clock,
     MapPin,
     Package,
+    TrendingUp,
     Store,
     Wallet,
     X,
     XCircle,
 } from 'lucide-react-native';
 import { GlassCard } from '@/components/reusable/GlassCard';
+import { GradientPill } from '@/components/reusable/GradientPill';
 import { BOTTOM_NAV_SPACE } from '@/components/reusable/BottomNav';
 import {
     useRiderOrderHistory,
@@ -39,6 +41,9 @@ type Props = {
 };
 
 type Tab = 'active' | 'history';
+
+/** Brand navy (same as the app icon). */
+const NAVY: [string, string] = ['#1F2B3D', '#2E3F5A'];
 
 const money = (n: number) => `Rs ${Number(n || 0).toLocaleString()}`;
 
@@ -103,31 +108,50 @@ export function RiderOrdersPage({ activeOrders, loadingActive, renderActiveCard,
                 <Text className="text-sm text-slate-500">Your deliveries and earnings</Text>
             </View>
 
-            {/* Earnings stats */}
-            <View className="mx-5 mt-4 flex-row gap-3">
-                <Stat icon={<Package size={17} color="#b77900" />} value={`${summary?.today_count ?? '—'}`} label="Today" />
-                <Stat icon={<Wallet size={17} color="#b77900" />} value={summary ? money(summary.today_earnings) : '—'} label="Earned today" />
-                <Stat icon={<CheckCircle2 size={17} color="#b77900" />} value={`${summary?.total_count ?? '—'}`} label="All time" />
+            {/* Earnings hero */}
+            <View className="mx-5 mt-4">
+                <GradientPill className="rounded-[28px]" colors={NAVY}>
+                    <View className="absolute -right-10 -top-12 h-40 w-40 rounded-full bg-amber-400/20" />
+                    <View className="absolute -bottom-16 -left-8 h-32 w-32 rounded-full bg-amber-400/10" />
+                    <View className="p-5">
+                        <View className="flex-row items-center">
+                            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EAB308]">
+                                <Wallet size={18} color="#1F2B3D" />
+                            </View>
+                            <Text className="ml-2.5 text-sm font-semibold text-slate-300">Earned today</Text>
+                        </View>
+                        <Text className="mt-3 text-4xl font-bold text-[#FCD34D]" numberOfLines={1} adjustsFontSizeToFit>
+                            {summary ? money(summary.today_earnings) : '—'}
+                        </Text>
+                        <View className="mt-4 flex-row" style={{ gap: 10 }}>
+                            <Stat
+                                icon={<Package size={15} color="#FCD34D" />}
+                                value={`${summary?.today_count ?? '—'}`}
+                                label="Deliveries today"
+                            />
+                            <Stat
+                                icon={<TrendingUp size={15} color="#FCD34D" />}
+                                value={`${summary?.total_count ?? '—'}`}
+                                label="All time"
+                            />
+                        </View>
+                    </View>
+                </GradientPill>
             </View>
 
             {/* Tabs */}
-            <View className="mx-5 mt-5 flex-row rounded-full bg-white/60 p-1">
+            <View className="mx-5 mt-5 flex-row rounded-2xl border-[1.5px] border-white bg-white/60 p-1">
                 {(['active', 'history'] as Tab[]).map((t) => {
                     const on = tab === t;
                     return (
-                        <Pressable
-                            key={t}
-                            onPress={() => setTab(t)}
-                            className={`flex-1 flex-row items-center justify-center rounded-full py-2.5 ${on ? 'bg-slate-950' : ''}`}
-                        >
-                            <Text className={`text-sm font-semibold ${on ? 'text-white' : 'text-slate-600'}`}>
-                                {t === 'active' ? 'Active' : 'History'}
-                            </Text>
-                            {t === 'active' && activeOrders.length ? (
-                                <View className={`ml-1.5 rounded-full px-1.5 ${on ? 'bg-[#EAB308]' : 'bg-slate-200'}`}>
-                                    <Text className="text-[11px] font-bold text-slate-950">{activeOrders.length}</Text>
-                                </View>
-                            ) : null}
+                        <Pressable key={t} onPress={() => setTab(t)} className="flex-1 active:opacity-80">
+                            {on ? (
+                                <GradientPill className="rounded-xl" colors={NAVY}>
+                                    <TabLabel t={t} on count={activeOrders.length} />
+                                </GradientPill>
+                            ) : (
+                                <TabLabel t={t} on={false} count={activeOrders.length} />
+                            )}
                         </Pressable>
                     );
                 })}
@@ -152,7 +176,7 @@ export function RiderOrdersPage({ activeOrders, loadingActive, renderActiveCard,
                         activeOrders.map((o) => <View key={o._id}>{renderActiveCard(o)}</View>)
                     ) : (
                         <Empty
-                            icon={<Bike size={30} color="#b77900" />}
+                            icon={<Bike size={28} color="#FCD34D" />}
                             title="No active deliveries"
                             subtitle="Accept a request on the Home tab to start delivering."
                         />
@@ -175,10 +199,18 @@ export function RiderOrdersPage({ activeOrders, loadingActive, renderActiveCard,
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#EAB308" colors={['#EAB308']} />}
                 ListHeaderComponent={header}
                 renderSectionHeader={({ section }) => (
-                    <View className="mx-5 mb-2 mt-6 flex-row items-center justify-between">
-                        <Text className="text-sm font-bold text-slate-900">{section.title}</Text>
+                    <View className="mx-5 mb-2.5 mt-6 flex-row items-center justify-between">
+                        <View className="flex-row items-center">
+                            <View className="mr-2 h-4 w-1.5 rounded-full bg-[#EAB308]" />
+                            <Text className="text-sm font-bold text-slate-900">{section.title}</Text>
+                            <Text className="ml-1.5 text-xs text-slate-400">
+                                {section.data.length} order{section.data.length === 1 ? '' : 's'}
+                            </Text>
+                        </View>
                         {section.earned > 0 ? (
-                            <Text className="text-xs font-semibold text-emerald-600">+{money(section.earned)}</Text>
+                            <View className="rounded-full bg-emerald-50 px-2.5 py-1">
+                                <Text className="text-xs font-bold text-emerald-700">+{money(section.earned)}</Text>
+                            </View>
                         ) : null}
                     </View>
                 )}
@@ -192,13 +224,13 @@ export function RiderOrdersPage({ activeOrders, loadingActive, renderActiveCard,
                         <ActivityIndicator className="py-12" color="#EAB308" />
                     ) : history.isError ? (
                         <Empty
-                            icon={<XCircle size={30} color="#dc2626" />}
+                            icon={<XCircle size={28} color="#FCA5A5" />}
                             title="Couldn't load history"
                             subtitle="Pull down to try again."
                         />
                     ) : (
                         <Empty
-                            icon={<Clock size={30} color="#b77900" />}
+                            icon={<Clock size={28} color="#FCD34D" />}
                             title="No deliveries yet"
                             subtitle="Completed deliveries and your earnings show up here."
                         />
@@ -217,23 +249,44 @@ export function RiderOrdersPage({ activeOrders, loadingActive, renderActiveCard,
 
 function Stat({ icon, value, label }: { icon: ReactNode; value: string; label: string }) {
     return (
-        <GlassCard className="flex-1 px-3 py-3.5">
-            <View className="h-8 w-8 items-center justify-center rounded-full bg-amber-50">{icon}</View>
-            <Text className="mt-2 text-base font-bold text-slate-950" numberOfLines={1} adjustsFontSizeToFit>
-                {value}
+        <View className="flex-1 flex-row items-center rounded-2xl bg-white/10 px-3 py-2.5">
+            <View className="h-8 w-8 items-center justify-center rounded-lg bg-white/10">{icon}</View>
+            <View className="ml-2.5 flex-1 min-w-0">
+                <Text className="text-base font-bold text-white" numberOfLines={1} adjustsFontSizeToFit>
+                    {value}
+                </Text>
+                <Text className="text-[11px] text-slate-300" numberOfLines={1}>
+                    {label}
+                </Text>
+            </View>
+        </View>
+    );
+}
+
+function TabLabel({ t, on, count }: { t: Tab; on: boolean; count: number }) {
+    return (
+        <View className="flex-row items-center justify-center py-2.5">
+            <Text className={`text-sm font-semibold ${on ? 'text-white' : 'text-slate-600'}`}>
+                {t === 'active' ? 'Active' : 'History'}
             </Text>
-            <Text className="text-[11px] text-slate-500" numberOfLines={1}>
-                {label}
-            </Text>
-        </GlassCard>
+            {t === 'active' && count ? (
+                <View className={`ml-1.5 min-w-5 items-center rounded-full px-1.5 ${on ? 'bg-[#EAB308]' : 'bg-slate-200'}`}>
+                    <Text className="text-[11px] font-bold text-slate-950">{count}</Text>
+                </View>
+            ) : null}
+        </View>
     );
 }
 
 function Empty({ icon, title, subtitle }: { icon: ReactNode; title: string; subtitle: string }) {
     return (
         <GlassCard className="mx-5 mt-6 items-center rounded-[28px] py-10">
-            <View className="h-16 w-16 items-center justify-center rounded-full bg-amber-50">{icon}</View>
-            <Text className="mt-3 text-base font-bold text-slate-900">{title}</Text>
+            <View className="h-24 w-24 items-center justify-center rounded-full bg-amber-100/70">
+                <GradientPill className="h-16 w-16 rounded-full" colors={NAVY}>
+                    <View className="flex-1 items-center justify-center">{icon}</View>
+                </GradientPill>
+            </View>
+            <Text className="mt-4 text-base font-bold text-slate-900">{title}</Text>
             <Text className="mt-1 px-8 text-center text-sm text-slate-500">{subtitle}</Text>
         </GlassCard>
     );
@@ -255,12 +308,18 @@ function HistoryRow({ order, onPress }: { order: RiderHistoryOrder; onPress: () 
     const delivered = order.outcome === 'delivered';
     return (
         <Pressable onPress={onPress} className="active:opacity-80">
-            <GlassCard className="mx-5 mb-2.5 flex-row items-center rounded-[22px] p-4">
-                <View
-                    className={`h-11 w-11 items-center justify-center rounded-2xl ${delivered ? 'bg-amber-50' : 'bg-red-50'}`}
-                >
-                    {delivered ? <Package size={20} color="#b77900" /> : <XCircle size={20} color="#dc2626" />}
-                </View>
+            <GlassCard className="mx-5 mb-2.5 flex-row items-center rounded-[22px] p-3.5">
+                {delivered ? (
+                    <GradientPill className="h-11 w-11 rounded-2xl" colors={NAVY}>
+                        <View className="flex-1 items-center justify-center">
+                            <CheckCircle2 size={20} color="#FCD34D" />
+                        </View>
+                    </GradientPill>
+                ) : (
+                    <View className="h-11 w-11 items-center justify-center rounded-2xl bg-red-50">
+                        <XCircle size={20} color="#dc2626" />
+                    </View>
+                )}
                 <View className="ml-3 flex-1 min-w-0">
                     <View className="flex-row items-center">
                         <Text className="text-sm font-bold text-slate-950">#{order._id.slice(-6).toUpperCase()}</Text>
@@ -274,7 +333,9 @@ function HistoryRow({ order, onPress }: { order: RiderHistoryOrder; onPress: () 
                 <View className="ml-2 items-end">
                     {delivered ? (
                         <>
-                            <Text className="text-sm font-bold text-emerald-600">+{money(order.delivery_fee)}</Text>
+                            <View className="rounded-full bg-emerald-50 px-2 py-0.5">
+                                <Text className="text-sm font-bold text-emerald-700">+{money(order.delivery_fee)}</Text>
+                            </View>
                             <Text className="text-[11px] text-slate-400">{money(order.total_price)} order</Text>
                         </>
                     ) : (
@@ -294,7 +355,7 @@ function OrderDetailSheet({ order, onClose }: { order: RiderHistoryOrder | null;
     const itemsTotal = order.items.reduce((s, i) => s + (i.price || 0) * (i.quantity || 0), 0);
 
     return (
-        <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+        <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
             <Pressable className="flex-1 bg-black/40" onPress={onClose} />
             <View className="max-h-[85%] rounded-t-[32px] bg-white" style={{ paddingBottom: insets.bottom + 16 }}>
                 <View className="items-center pt-3">
@@ -302,7 +363,12 @@ function OrderDetailSheet({ order, onClose }: { order: RiderHistoryOrder | null;
                 </View>
 
                 {/* Header */}
-                <View className="flex-row items-start px-5 pt-4">
+                <View className="flex-row items-center px-5 pt-4">
+                    <GradientPill className="mr-3 h-11 w-11 rounded-2xl" colors={NAVY}>
+                        <View className="flex-1 items-center justify-center">
+                            <Package size={20} color="#FCD34D" />
+                        </View>
+                    </GradientPill>
                     <View className="flex-1">
                         <Text className="text-lg font-bold text-slate-950">Order #{order._id.slice(-6).toUpperCase()}</Text>
                         <Text className="text-xs text-slate-500">

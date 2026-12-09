@@ -320,6 +320,10 @@ export function Router() {
                                 setActiveTab('cart');
                             }}
                             onPackageCartChange={setIsPackageCartOpen}
+                            onViewOrders={() => {
+                                setMonthlyReturnToCart(false);
+                                setActiveTab('orders');
+                            }}
                         />
                     );
                 case 'orders':

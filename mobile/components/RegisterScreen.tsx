@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View, Text, Pressable, TextInput, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useKeyboardAwareScroll } from '@/lib/useKeyboardAwareScroll';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { useRegisterMutation } from '@/api/auth/useRegisterMutation';
 import { AppBackground } from '@/components/AppBackground';
@@ -16,6 +17,8 @@ type RegisterScreenProps = {
 };
 
 export function RegisterScreen({ onSuccess, onLogin }: RegisterScreenProps) {
+    // Keep the focused box above the keyboard (the app is drawn edge-to-edge).
+    const { keyboard, scrollProps } = useKeyboardAwareScroll();
     const [activeTab, setActiveTab] = useState<'login' | 'register'>('register');
     const [name, setName] = useState('');
     const [phone, setPhone] = useState('');
@@ -83,14 +86,11 @@ export function RegisterScreen({ onSuccess, onLogin }: RegisterScreenProps) {
     return (
         <AppBackground>
             <SafeAreaView className="flex-1" edges={['top', 'left', 'right']}>
-                <KeyboardAvoidingView
-                    className="flex-1"
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                >
+                <View className="flex-1">
                     <ScrollView
+                        {...scrollProps}
                         className="flex-1 px-6"
-                        contentContainerStyle={{ paddingTop: 48, paddingBottom: 32 }}
-                        // keyboardShouldPersistTaps="handled"
+                        contentContainerStyle={{ paddingTop: 48, paddingBottom: 32 + keyboard }}
                         showsVerticalScrollIndicator={false}
                     >
                         {/* Header */}
@@ -287,7 +287,7 @@ export function RegisterScreen({ onSuccess, onLogin }: RegisterScreenProps) {
                             </Pressable>
                         </GlassCard>
                     </ScrollView>
-                </KeyboardAvoidingView>
+                </View>
             </SafeAreaView>
         </AppBackground>
     );

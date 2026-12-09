@@ -42,5 +42,22 @@ module.exports = ({ config }) => ({
     ],
     // New-order alerts (sound + banner)
     'expo-notifications',
+    // WorkManager (used by expo-notifications / task manager) creates its Room
+    // database by name at runtime; R8 must not strip it or the release app
+    // crashes on launch.
+    [
+      'expo-build-properties',
+      {
+        android: {
+          extraProguardRules: [
+            '-keep class * extends androidx.room.RoomDatabase { <init>(); }',
+            '-keep class androidx.work.impl.WorkDatabase_Impl { *; }',
+            '-keep class androidx.work.** { *; }',
+            '-keep class androidx.room.** { *; }',
+            '-dontwarn androidx.room.paging.**',
+          ].join('\n'),
+        },
+      },
+    ],
   ],
 });

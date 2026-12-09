@@ -10,15 +10,33 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.nbthub.riderapp"
+      "package": "com.nbthub.riderapp",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1F2B3D"
+      }
     },
     "web": {
       "bundler": "metro"
     },
     "plugins": [
       "expo-font",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#1F2B3D"
+        }
+      ],
       "expo-status-bar"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "5ba5e25f-74d9-48a9-b68d-f3dd53faa62b"
+      }
+    },
+    "icon": "./assets/icon.png"
   }
 }

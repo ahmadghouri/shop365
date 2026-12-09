@@ -126,3 +126,14 @@ export async function updateMonthlyGroceryCard(cardId: string, name: string, aut
     });
     return response.data.data.card;
 }
+export type PlaceMonthlyPackageOrderPayload = {
+    address_id: string;
+    payment_method?: string;
+    payment_screenshot?: string;
+};
+
+/** Order every product in the package (one order per shop). The package itself is kept. */
+export async function placeMonthlyPackageOrder(cardId: string, payload: PlaceMonthlyPackageOrderPayload) {
+    const response = await api.post(`/monthly-grocery-cards/${cardId}/order`, payload);
+    return response.data?.data?.orders ?? [];
+}

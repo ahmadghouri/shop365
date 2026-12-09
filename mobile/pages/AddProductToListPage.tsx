@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Plus, Search, Trash2, X } from 'lucide-react-native';
 import { AppBackground } from '@/components/AppBackground';
 import { PageHeader } from '@/components/reusable/PageHeader';
@@ -28,6 +28,7 @@ function productImageUri(product: any) {
 }
 
 export function AddProductToListPage({ cardId, onBack }: AddProductToListPageProps) {
+    const insets = useSafeAreaInsets();
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [addingId, setAddingId] = useState('');
@@ -223,9 +224,9 @@ export function AddProductToListPage({ cardId, onBack }: AddProductToListPagePro
                 </ScrollView>
 
                 {sizeProduct && (
-                    <Modal visible transparent animationType="slide" onRequestClose={() => setSizeProduct(null)}>
+                    <Modal visible transparent animationType="slide" onRequestClose={() => setSizeProduct(null)} statusBarTranslucent navigationBarTranslucent>
                         <Pressable className="flex-1 justify-end bg-black/40" onPress={() => setSizeProduct(null)}>
-                            <Pressable className="rounded-t-[32px] bg-white px-5 pb-9 pt-4" onPress={() => { }}>
+                            <Pressable className="rounded-t-[32px] bg-white px-5 pt-4" style={{ paddingBottom: insets.bottom + 28 }} onPress={() => { }}>
                                 <View className="mb-5 flex-row items-center justify-between">
                                     <View className="flex-1">
                                         <Text className="text-xl font-lufga-bold text-slate-950">{sizeProduct.title}</Text>

@@ -8,6 +8,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardHeight } from '@/lib/useKeyboardHeight';
 import { Map, Plus, X } from "lucide-react-native";
 import {
   LocationPickerModal,
@@ -33,6 +35,8 @@ export function AddAddressModal({
   editingAddress,
   onSaved,
 }: AddAddressModalProps) {
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
   const createMutation = useCreateAddress();
   const updateMutation = useUpdateAddress();
   const [label, setLabel] = useState("");
@@ -136,10 +140,13 @@ export function AddAddressModal({
         transparent
         animationType="slide"
         onRequestClose={onClose}
+        statusBarTranslucent
+        navigationBarTranslucent
       >
         <Pressable className="flex-1 justify-end bg-black/40" onPress={onClose}>
           <Pressable
-            className="rounded-t-[32px] bg-white px-5 pb-9 pt-4"
+            className="rounded-t-[32px] bg-white px-5 pt-4"
+            style={{ paddingBottom: keyboard ? keyboard + 16 : insets.bottom + 28 }}
             onPress={() => {}}
           >
             {/* Header */}

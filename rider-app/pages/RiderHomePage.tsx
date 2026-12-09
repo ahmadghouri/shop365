@@ -31,6 +31,7 @@ import {
 import { AppBackground } from '@/components/AppBackground';
 import { GlassCard } from '@/components/reusable/GlassCard';
 import { GradientPill } from '@/components/reusable/GradientPill';
+import { SwipeButton } from '@/components/reusable/SwipeButton';
 import { BOTTOM_NAV_SPACE, BottomNav, type TabKey } from '@/components/reusable/BottomNav';
 import { StatusBadge } from '@/components/reusable/StatusBadge';
 import { useAuthStore } from '@/lib/authStore';
@@ -54,6 +55,9 @@ import { loadAlertSound, prepareAlerts, registerPushToken, setAlertSound } from 
 import { startDeliveryTracking, stopDeliveryTracking, type TrackingMode } from '@/lib/deliveryTracking';
 
 const SKIPPED_KEY = 'rider_skipped_orders';
+
+/** Brand navy used across the rider app (same as the app icon). */
+const NAVY_GRADIENT: [string, string] = ['#1F2B3D', '#2E3F5A'];
 
 /**
  * The rider's next step on one of their own orders:
@@ -226,17 +230,8 @@ export function RiderHomePage() {
         const action = nextAction(order);
         if (!action) return;
         if (action.status === 'delivered') {
-            Alert.alert(
-                'Confirm delivery',
-                `Collect ${money(order.total_price)} and mark this order as delivered?`,
-                [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                        text: 'Delivered',
-                        onPress: () => setStatus(order, 'delivered', () => setMapOrderId(null)),
-                    },
-                ]
-            );
+            // The swipe itself is the confirmation — no extra popup.
+            setStatus(order, 'delivered', () => setMapOrderId(null));
         } else if (action.status === 'out_for_delivery') {
             // Start Delivery → open the in-app delivery map.
             setStatus(order, action.status, () => setMapOrderId(order._id));
@@ -340,18 +335,19 @@ export function RiderHomePage() {
                     >
                         {/* Header */}
                         <View className="flex-row items-center px-5 pt-3">
-                            <View className="h-14 w-14 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-amber-50">
-                                {rider?.image ? (
-                                    <Image
-                                        source={{ uri: rider.image }}
-                                        className="h-14 w-14"
-                                        resizeMode="cover"
-                                    />
-                                ) : (
-                                    <Text className="text-xl font-bold text-[#b77900]">
-                                        {(rider?.name?.[0] ?? 'R').toUpperCase()}
-                                    </Text>
-                                )}
+                            <View>
+                                <View className="h-14 w-14 items-center justify-center overflow-hidden rounded-full border-[2.5px] border-[#EAB308] bg-[#1F2B3D]">
+                                    {rider?.image ? (
+                                        <Image source={{ uri: rider.image }} className="h-full w-full" resizeMode="cover" />
+                                    ) : (
+                                        <Text className="text-xl font-bold text-[#FCD34D]">
+                                            {(rider?.name?.[0] ?? 'R').toUpperCase()}
+                                        </Text>
+                                    )}
+                                </View>
+                                <View
+                                    className={`absolute bottom-0 right-0 h-4 w-4 rounded-full border-2 border-white ${online ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                                />
                             </View>
                             <View className="ml-3 flex-1 min-w-0">
                                 <Text className="text-sm text-slate-500">{greeting()} 👋</Text>
@@ -363,94 +359,84 @@ export function RiderHomePage() {
                             <Pressable
                                 onPress={toggleSound}
                                 accessibilityLabel={soundOn ? 'Mute new-order sound' : 'Turn on new-order sound'}
-                                className="h-12 w-12 items-center justify-center overflow-hidden rounded-full border-[1.5px] border-white bg-white/60 active:opacity-70"
+                                className={`h-12 w-12 items-center justify-center rounded-2xl border-[1.5px] border-white active:opacity-70 ${soundOn ? 'bg-white/80' : 'bg-white/50'}`}
                             >
-                                {soundOn ? <Bell size={20} color="#171717" /> : <BellOff size={20} color="#94a3b8" />}
+                                {soundOn ? <Bell size={20} color="#1F2B3D" /> : <BellOff size={20} color="#94a3b8" />}
                             </Pressable>
                         </View>
 
                         {/* Online status hero */}
                         <View className="mx-5 mt-5">
-                            {online ? (
-                                <GradientPill className="rounded-[28px]">
-                                    <View className="p-5">
-                                        <View className="flex-row items-center">
-                                            <View className="flex-1">
-                                                <View className="flex-row items-center">
-                                                    <View className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
-                                                    <Text className="ml-2 text-xs font-semibold uppercase tracking-wider text-slate-800">
-                                                        Online
-                                                    </Text>
-                                                </View>
-                                                <Text className="mt-1 text-2xl font-bold text-slate-950">
-                                                    You&apos;re on duty
-                                                </Text>
-                                                <Text className="mt-0.5 text-sm text-slate-800">
-                                                    Receiving delivery requests
+                            <GradientPill className="rounded-[28px]" colors={NAVY_GRADIENT}>
+                                <View className="absolute -right-10 -top-12 h-40 w-40 rounded-full bg-amber-400/20" />
+                                <View className="absolute -bottom-16 -left-10 h-36 w-36 rounded-full bg-amber-400/10" />
+                                <View className="p-5">
+                                    <View className="flex-row items-center">
+                                        <View className="flex-1 pr-3">
+                                            <View
+                                                className={`flex-row items-center self-start rounded-full px-2.5 py-1 ${online ? 'bg-emerald-400/20' : 'bg-white/10'}`}
+                                            >
+                                                <View
+                                                    className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-400' : 'bg-slate-400'}`}
+                                                />
+                                                <Text
+                                                    className={`ml-1.5 text-[11px] font-bold uppercase tracking-wider ${online ? 'text-emerald-300' : 'text-slate-300'}`}
+                                                >
+                                                    {online ? 'Online' : 'Offline'}
                                                 </Text>
                                             </View>
+                                            <Text className="mt-2 text-2xl font-bold text-white">
+                                                {online ? 'You\u2019re on duty' : 'You\u2019re off duty'}
+                                            </Text>
+                                            <Text className="mt-0.5 text-sm text-slate-300">
+                                                {online ? 'Receiving delivery requests' : 'Go online to start receiving orders'}
+                                            </Text>
+                                        </View>
+                                        {online ? (
                                             <Pressable
                                                 onPress={toggleOnline}
                                                 disabled={togglingOnline}
                                                 accessibilityLabel="Go offline"
-                                                className="h-16 w-16 items-center justify-center rounded-full bg-slate-950 active:opacity-80"
+                                                className="items-center active:opacity-80"
                                             >
-                                                {togglingOnline ? (
-                                                    <ActivityIndicator color="#EAB308" />
-                                                ) : (
-                                                    <Power size={26} color="#EAB308" />
-                                                )}
+                                                <View className="h-16 w-16 items-center justify-center rounded-full bg-[#EAB308]">
+                                                    {togglingOnline ? (
+                                                        <ActivityIndicator color="#1F2B3D" />
+                                                    ) : (
+                                                        <Power size={26} color="#1F2B3D" />
+                                                    )}
+                                                </View>
+                                                <Text className="mt-1 text-[10px] font-semibold text-slate-300">Go offline</Text>
                                             </Pressable>
-                                        </View>
-                                        <View className="mt-4 flex-row items-center self-start rounded-full bg-white/50 px-3 py-1.5">
-                                            <VehicleIcon size={14} color="#111827" />
-                                            <Text className="ml-1.5 text-xs font-semibold text-slate-900">
-                                                {rider?.vehicle_type === 'car' ? 'Car' : 'Bike'}
-                                                {rider?.vehicle_no ? ` · ${rider.vehicle_no}` : ''}
-                                            </Text>
-                                        </View>
+                                        ) : null}
                                     </View>
-                                </GradientPill>
-                            ) : (
-                                <GlassCard className="rounded-[28px] p-5">
-                                    <View className="flex-row items-center">
-                                        <View className="flex-1">
-                                            <View className="flex-row items-center">
-                                                <View className="h-2.5 w-2.5 rounded-full bg-slate-400" />
-                                                <Text className="ml-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                                                    Offline
-                                                </Text>
-                                            </View>
-                                            <Text className="mt-1 text-2xl font-bold text-slate-950">
-                                                You&apos;re off duty
-                                            </Text>
-                                            <Text className="mt-0.5 text-sm text-slate-500">
-                                                Go online to start receiving orders
-                                            </Text>
-                                        </View>
+
+                                    <View className="mt-4 flex-row items-center self-start rounded-full bg-white/10 px-3 py-1.5">
+                                        <VehicleIcon size={14} color="#FCD34D" />
+                                        <Text className="ml-1.5 text-xs font-semibold text-slate-100">
+                                            {rider?.vehicle_type === 'car' ? 'Car' : 'Bike'}
+                                            {rider?.vehicle_no ? ` · ${rider.vehicle_no}` : ''}
+                                        </Text>
                                     </View>
-                                    <Pressable
-                                        className="mt-4 active:opacity-80"
-                                        onPress={toggleOnline}
-                                        disabled={togglingOnline}
-                                    >
-                                        <GradientPill className="h-12 rounded-full">
-                                            <View className="flex-1 flex-row items-center justify-center">
-                                                {togglingOnline ? (
-                                                    <ActivityIndicator color="#171717" />
-                                                ) : (
-                                                    <>
-                                                        <Power size={18} color="#171717" />
-                                                        <Text className="ml-2 text-base font-bold text-slate-950">
-                                                            Go Online
-                                                        </Text>
-                                                    </>
-                                                )}
-                                            </View>
-                                        </GradientPill>
-                                    </Pressable>
-                                </GlassCard>
-                            )}
+
+                                    {!online ? (
+                                        <Pressable className="mt-4 active:opacity-80" onPress={toggleOnline} disabled={togglingOnline}>
+                                            <GradientPill className="rounded-full" style={{ height: 52 }}>
+                                                <View className="flex-1 flex-row items-center justify-center">
+                                                    {togglingOnline ? (
+                                                        <ActivityIndicator color="#171717" />
+                                                    ) : (
+                                                        <>
+                                                            <Power size={18} color="#171717" />
+                                                            <Text className="ml-2 text-base font-bold text-slate-950">Go Online</Text>
+                                                        </>
+                                                    )}
+                                                </View>
+                                            </GradientPill>
+                                        </Pressable>
+                                    ) : null}
+                                </View>
+                            </GradientPill>
                         </View>
 
                         {/* Location isn't fully shared during a delivery → say how to fix it */}
@@ -478,23 +464,25 @@ export function RiderHomePage() {
                         ) : null}
 
                         {/* Stats */}
-                        <View className="mx-5 mt-4 flex-row gap-3">
+                        <GlassCard className="mx-5 mt-4 flex-row rounded-[24px] px-1 py-4">
                             <StatTile
-                                icon={<ShoppingBag size={18} color="#b77900" />}
+                                icon={<ShoppingBag size={17} color="#FCD34D" />}
                                 value={`${online ? incoming.length : 0}`}
                                 label="New requests"
                             />
+                            <View className="my-1 w-px bg-slate-200/80" />
                             <StatTile
-                                icon={<Package size={18} color="#b77900" />}
+                                icon={<Package size={17} color="#FCD34D" />}
                                 value={`${ongoing.length}`}
                                 label="On the way"
                             />
+                            <View className="my-1 w-px bg-slate-200/80" />
                             <StatTile
-                                icon={<Wallet size={18} color="#b77900" />}
+                                icon={<Wallet size={17} color="#FCD34D" />}
                                 value={money(cashToCollect)}
                                 label="To collect"
                             />
-                        </View>
+                        </GlassCard>
 
                         {isLoading ? (
                             <View className="items-center py-16">
@@ -610,27 +598,77 @@ export function RiderHomePage() {
 
 function StatTile({ icon, value, label }: { icon: React.ReactNode; value: string; label: string }) {
     return (
-        <GlassCard className="flex-1 px-3 py-4">
-            <View className="h-9 w-9 items-center justify-center rounded-full bg-amber-50">{icon}</View>
-            <Text className="mt-3 text-lg font-bold text-slate-950" numberOfLines={1} adjustsFontSizeToFit>
+        <View className="flex-1 items-center px-2">
+            <GradientPill className="h-9 w-9 rounded-xl" colors={NAVY_GRADIENT}>
+                <View className="flex-1 items-center justify-center">{icon}</View>
+            </GradientPill>
+            <Text className="mt-2 text-lg font-bold text-slate-950" numberOfLines={1} adjustsFontSizeToFit>
                 {value}
             </Text>
             <Text className="text-[11px] text-slate-500" numberOfLines={1}>
                 {label}
             </Text>
-        </GlassCard>
+        </View>
     );
 }
 
 function SectionTitle({ title, count }: { title: string; count?: number }) {
     return (
         <View className="mx-5 mb-3 mt-7 flex-row items-center">
+            <View className="mr-2 h-5 w-1.5 rounded-full bg-[#EAB308]" />
             <Text className="text-lg font-bold text-slate-950">{title}</Text>
             {count ? (
-                <View className="ml-2 h-6 min-w-6 items-center justify-center rounded-full bg-slate-950 px-2">
-                    <Text className="text-xs font-bold text-[#EAB308]">{count}</Text>
+                <View className="ml-2 h-6 min-w-6 items-center justify-center rounded-full bg-[#1F2B3D] px-2">
+                    <Text className="text-xs font-bold text-[#FCD34D]">{count}</Text>
                 </View>
             ) : null}
+        </View>
+    );
+}
+
+/** Where the rider is in a delivery: To shop → At shop → Picked up → On the way. */
+const STEPS = ['To shop', 'At shop', 'Picked up', 'On the way'];
+function stepIndex(order: RiderOrder) {
+    if (order.status === 'out_for_delivery') return 3;
+    if (order.status === 'picked_up') return 2;
+    return order.rider_stage === 'at_shop' ? 1 : 0;
+}
+
+function ProgressSteps({ order }: { order: RiderOrder }) {
+    const current = stepIndex(order);
+    return (
+        <View className="mt-4 flex-row items-start">
+            {STEPS.map((step, i) => {
+                const done = i < current;
+                const active = i === current;
+                return (
+                    <View key={step} className="flex-1 items-center">
+                        <View className="w-full flex-row items-center">
+                            <View className={`h-0.5 flex-1 ${i === 0 ? 'opacity-0' : i <= current ? 'bg-[#EAB308]' : 'bg-slate-200'}`} />
+                            <View
+                                className={`h-6 w-6 items-center justify-center rounded-full ${
+                                    active ? 'bg-[#1F2B3D]' : done ? 'bg-[#EAB308]' : 'bg-slate-200'
+                                }`}
+                            >
+                                {done ? (
+                                    <Text className="text-[11px] font-bold text-[#1F2B3D]">✓</Text>
+                                ) : (
+                                    <View className={`h-2 w-2 rounded-full ${active ? 'bg-[#FCD34D]' : 'bg-white'}`} />
+                                )}
+                            </View>
+                            <View
+                                className={`h-0.5 flex-1 ${i === STEPS.length - 1 ? 'opacity-0' : i < current ? 'bg-[#EAB308]' : 'bg-slate-200'}`}
+                            />
+                        </View>
+                        <Text
+                            className={`mt-1 text-[10px] ${active ? 'font-bold text-slate-900' : done ? 'text-slate-600' : 'text-slate-400'}`}
+                            numberOfLines={1}
+                        >
+                            {step}
+                        </Text>
+                    </View>
+                );
+            })}
         </View>
     );
 }
@@ -689,9 +727,11 @@ function RequestCard({
     return (
         <GlassCard className="mx-5 mb-3 rounded-[28px] p-5">
             <View className="flex-row items-start">
-                <View className="h-12 w-12 items-center justify-center rounded-2xl bg-amber-50">
-                    <ShoppingBag size={22} color="#b77900" />
-                </View>
+                <GradientPill className="h-12 w-12 rounded-2xl" colors={NAVY_GRADIENT}>
+                    <View className="flex-1 items-center justify-center">
+                        <ShoppingBag size={22} color="#FCD34D" />
+                    </View>
+                </GradientPill>
                 <View className="ml-3 flex-1 min-w-0">
                     <Text className="text-base font-bold text-slate-950" numberOfLines={1}>
                         Order #{order._id.slice(-6).toUpperCase()}
@@ -701,9 +741,11 @@ function RequestCard({
                         <Text className="ml-1 text-xs text-slate-400">{timeAgo(order.createdAt)}</Text>
                     </View>
                 </View>
-                <View className="items-end">
-                    <Text className="text-[11px] text-slate-400">{earn ? 'You earn' : 'Order total'}</Text>
-                    <Text className="text-lg font-bold text-slate-950">
+                <View className={`items-end rounded-2xl px-3 py-1.5 ${earn ? 'bg-emerald-50' : 'bg-slate-100'}`}>
+                    <Text className={`text-[10px] font-semibold ${earn ? 'text-emerald-700' : 'text-slate-500'}`}>
+                        {earn ? 'You earn' : 'Order total'}
+                    </Text>
+                    <Text className={`text-lg font-bold ${earn ? 'text-emerald-700' : 'text-slate-950'}`}>
                         {money(earn || order.total_price)}
                     </Text>
                 </View>
@@ -754,9 +796,19 @@ function OngoingCard({
     return (
         <GlassCard className="mx-5 mb-3 rounded-[28px] p-5">
             <View className="flex-row items-center justify-between">
-                <Text className="text-base font-bold text-slate-950">
-                    #{order._id.slice(-6).toUpperCase()}
-                </Text>
+                <View className="flex-row items-center">
+                    <GradientPill className="h-10 w-10 rounded-xl" colors={NAVY_GRADIENT}>
+                        <View className="flex-1 items-center justify-center">
+                            <Package size={18} color="#FCD34D" />
+                        </View>
+                    </GradientPill>
+                    <View className="ml-2.5">
+                        <Text className="text-[11px] text-slate-400">Current delivery</Text>
+                        <Text className="text-base font-bold text-slate-950">
+                            #{order._id.slice(-6).toUpperCase()}
+                        </Text>
+                    </View>
+                </View>
                 {atShopStage ? (
                     <View className="rounded-full bg-amber-100 px-3 py-1">
                         <Text className="text-xs font-bold text-amber-800">
@@ -767,6 +819,8 @@ function OngoingCard({
                     <StatusBadge status={order.status} />
                 )}
             </View>
+
+            <ProgressSteps order={order} />
 
             <RouteBlock order={order} />
 
@@ -798,19 +852,18 @@ function OngoingCard({
                         {atShopStage ? 'Shop' : 'Map'}
                     </Text>
                 </Pressable>
-                {action ? (
-                    <Pressable className="flex-1 active:opacity-80" disabled={busy} onPress={onAdvance}>
-                        <GradientPill className="h-12 rounded-full">
-                            <View className="flex-1 flex-row items-center justify-center">
-                                <Text className="text-sm font-bold text-slate-950">
-                                    {busy ? 'Please wait…' : action.label}
-                                </Text>
-                                {!busy ? <ChevronRight size={18} color="#171717" style={{ marginLeft: 2 }} /> : null}
-                            </View>
-                        </GradientPill>
-                    </Pressable>
-                ) : null}
             </View>
+
+            {action ? (
+                <View className="mt-3">
+                    <SwipeButton
+                        label={action.label}
+                        busy={busy}
+                        tone={action.status === 'delivered' ? 'success' : 'primary'}
+                        onComplete={onAdvance}
+                    />
+                </View>
+            ) : null}
 
             {/* Kept apart from the main button and clearly outlined, so it isn't hit by mistake */}
             <View className="mt-4 border-t border-slate-200/70 pt-3">
@@ -830,11 +883,19 @@ function EmptyState({ title, subtitle, offline }: { title: string; subtitle: str
     return (
         <GlassCard className="mx-5 mt-7 items-center rounded-[28px] py-10">
             <View
-                className={`h-20 w-20 items-center justify-center rounded-full ${offline ? 'bg-slate-100' : 'bg-amber-50'}`}
+                className={`h-28 w-28 items-center justify-center rounded-full ${offline ? 'bg-slate-100' : 'bg-amber-100/70'}`}
             >
-                {offline ? <Power size={32} color="#94a3b8" /> : <Bike size={34} color="#b77900" />}
+                <View
+                    className={`h-20 w-20 items-center justify-center rounded-full ${offline ? 'bg-slate-200' : 'bg-amber-200/70'}`}
+                >
+                    <GradientPill className="h-14 w-14 rounded-full" colors={offline ? ['#94a3b8', '#64748b'] : NAVY_GRADIENT}>
+                        <View className="flex-1 items-center justify-center">
+                            {offline ? <Power size={24} color="#ffffff" /> : <Bike size={26} color="#FCD34D" />}
+                        </View>
+                    </GradientPill>
+                </View>
             </View>
-            <Text className="mt-4 text-base font-bold text-slate-900">{title}</Text>
+            <Text className="mt-5 text-base font-bold text-slate-900">{title}</Text>
             <Text className="mt-1 px-8 text-center text-sm text-slate-500">{subtitle}</Text>
         </GlassCard>
     );

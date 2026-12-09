@@ -4,7 +4,8 @@ export type PlaceOrderPayload = {
     address_id?: string;
     voucher_code?: string;
     payment_method?: string;
-    screenshot_uri?: string;
+    /** Uploaded image URL of the JazzCash / bank transfer (required for those methods). */
+    payment_screenshot?: string;
     excluded_business_ids?: string[];
 };
 
@@ -72,6 +73,20 @@ export type OrderDetail = Order & {
     /** True once the customer has reviewed the rider for this order. */
     rider_reviewed?: boolean;
 };
+
+/** Upload a payment screenshot from the phone; returns its public URL. */
+export async function uploadPaymentScreenshot(uri: string): Promise<string> {
+    const form = new FormData();
+    form.append('folder', 'payments');
+    form.append('image', { uri, name: 'payment.jpg', type: 'image/jpeg' } as any);
+    const { data } = await apiClient.post('/upload/image', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 60000,
+    });
+    const url = data?.data?.url;
+    if (!url) throw new Error('Upload failed');
+    return url;
+}
 
 export async function placeOrder(payload: PlaceOrderPayload) {
     const { data } = await apiClient.post('/order', payload);

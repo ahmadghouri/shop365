@@ -1,4 +1,5 @@
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft } from 'lucide-react-native';
 import { useOrderDetail } from '@/api/orders/useOrderQueries';
 import type { Order } from '@/api/orders/order.service';
@@ -9,6 +10,7 @@ import { OrderRiderCard } from './OrderRiderCard';
 type Props = { order: Order; onClose: () => void };
 
 export function OrderTrackingModal({ order, onClose }: Props) {
+    const insets = useSafeAreaInsets();
     const { data: detail } = useOrderDetail(order._id);
     const shortId   = order._id.slice(-6).toUpperCase();
     const cancelled = order.status === 'cancelled';
@@ -26,7 +28,7 @@ export function OrderTrackingModal({ order, onClose }: Props) {
     });
 
     return (
-        <Modal visible animationType="slide" onRequestClose={onClose}>
+        <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
             <View className="flex-1 bg-white">
                 {/* Map area */}
                 <View className="h-64 items-center justify-center bg-[#E8EEE9]">
@@ -46,7 +48,7 @@ export function OrderTrackingModal({ order, onClose }: Props) {
 
                 {/* Bottom sheet */}
                 <View className="flex-1 rounded-t-3xl bg-white px-5 pt-6" style={{ marginTop: -24 }}>
-                    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
+                    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 8 }}>
                         {/* Status header */}
                         <View className="flex-row items-center justify-between">
                             <View>

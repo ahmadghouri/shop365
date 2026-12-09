@@ -27,7 +27,7 @@ export function AutoOrderDateModal({
 }: Props) {
     if (!visible) return null;
     return (
-        <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+        <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
             <Pressable
                 style={{ paddingHorizontal: pad }}
                 className="flex-1 items-center justify-center bg-black/45"

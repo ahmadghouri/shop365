@@ -19,6 +19,7 @@ router.patch(
   authenticate,
   ctrl.updateAddress,
 );
+router.post("/monthly-grocery-cards/:cardId/order", authenticate, ctrl.placeOrder);
 router.post("/monthly-grocery-cards/:cardId/items", authenticate, ctrl.addItem);
 router.patch(
   "/monthly-grocery-cards/:cardId/items/:itemId",

@@ -30,6 +30,10 @@ const orderSchema = new mongoose.Schema({
   },
   // Address the customer chose at checkout.
   address_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Address', default: null },
+  // How the customer pays. Online methods (JazzCash / bank) carry a screenshot
+  // of the transfer for the shop to check.
+  payment_method: { type: String, enum: ['cod', 'jazzcash', 'meezan'], default: 'cod' },
+  payment_screenshot: { type: String, default: null },
   // When the order is expected to arrive. Set at placement and recalculated on
   // each status transition so the tracking screen can show a real ETA.
   estimated_delivery_at: { type: Date, default: null },

@@ -9,15 +9,16 @@ import {
     useWindowDimensions,
     View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppBackground } from '@/components/AppBackground';
-import { ChevronLeft, PackageOpen, Plus } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, PackageOpen, Pencil, Plus, Trash2, X } from 'lucide-react-native';
 import type { MonthlyGroceryCard } from '@/api/monthly-grocery/monthly-grocery.service';
 import {
     useDeleteMonthlyGroceryCard,
     useMonthlyGroceryCards,
 } from '@/api/monthly-grocery/useMonthlyGroceryQueries';
 import { MonthlyPackageCartPage } from './MonthlyPackageCartPage';
+import { MonthlyPackageCheckoutPage } from './MonthlyPackageCheckoutPage';
 import { AddProductToListPage } from './AddProductToListPage';
 import { MonthlyGroceryListCard } from '@/components/monthly-grocery/MonthlyGroceryListCard';
 import { PackageDetailView } from '@/components/monthly-grocery/PackageDetailView';
@@ -29,12 +30,15 @@ type MonthlyGroceryPageProps = {
     onBack?: () => void;
     onGoToCart?: () => void;
     onPackageCartChange?: (open: boolean) => void;
+    onViewOrders?: () => void;
 };
 
-export function MonthlyGroceryPage({ onBack, onGoToCart, onPackageCartChange }: MonthlyGroceryPageProps) {
+export function MonthlyGroceryPage({ onBack, onGoToCart, onPackageCartChange, onViewOrders }: MonthlyGroceryPageProps) {
+    const insets = useSafeAreaInsets();
     const { data: cards = [], isLoading, isError, refetch } = useMonthlyGroceryCards();
     const [openedCardId, setOpenedCardId] = useState('');
     const [checkoutCardId, setCheckoutCardId] = useState('');
+    const [placingCardId, setPlacingCardId] = useState('');
     const [addProductCardId, setAddProductCardId] = useState('');
     const [showCreate, setShowCreate] = useState(false);
     const [menuCard, setMenuCard] = useState<MonthlyGroceryCard | null>(null);
@@ -88,10 +92,32 @@ export function MonthlyGroceryPage({ onBack, onGoToCart, onPackageCartChange }: 
         );
     }
 
+    const placingCard = cards.find((card) => card._id === placingCardId);
+    const closePackageCart = () => {
+        setPlacingCardId('');
+        setCheckoutCardId('');
+        onPackageCartChange?.(false);
+    };
+
+    if (placingCard) {
+        return (
+            <MonthlyPackageCheckoutPage
+                card={placingCard}
+                onBack={() => setPlacingCardId('')}
+                onDone={closePackageCart}
+                onViewOrders={() => {
+                    closePackageCart();
+                    onViewOrders?.();
+                }}
+            />
+        );
+    }
+
     if (checkoutCard) {
         return (
             <MonthlyPackageCartPage
                 card={checkoutCard}
+                onCheckout={() => setPlacingCardId(checkoutCard._id)}
                 onBack={() => {
                     setCheckoutCardId('');
                     onPackageCartChange?.(false);
@@ -251,54 +277,107 @@ export function MonthlyGroceryPage({ onBack, onGoToCart, onPackageCartChange }: 
                 <Modal
                     visible={Boolean(menuCard)}
                     transparent
-                    animationType="fade"
+                    animationType="slide"
                     onRequestClose={() => setMenuCard(null)}
+                    statusBarTranslucent
+                    navigationBarTranslucent
                 >
                     <Pressable className="flex-1 justify-end bg-black/40" onPress={() => setMenuCard(null)}>
                         <Pressable
-                            style={{ paddingHorizontal: bannerPadding, paddingBottom: isTiny ? 28 : 36, paddingTop: isTiny ? 16 : 20 }}
-                            className="rounded-t-[30px] bg-white"
+                            style={{ paddingHorizontal: bannerPadding, paddingBottom: insets.bottom + (isTiny ? 22 : 28), paddingTop: 10 }}
+                            className="rounded-t-[32px] bg-white"
                             onPress={(event) => event.stopPropagation()}
                         >
-                            <Text style={{ fontSize: isTiny ? 17 : 20 }} className="font-lufga-bold text-slate-950">
-                                {menuCard?.name}
-                            </Text>
-                            <Text style={{ fontSize: bannerBodySize, marginTop: 4 }} className="font-lufga text-slate-400">
-                                Manage this grocery list
-                            </Text>
-                            <Pressable
-                                style={{ marginTop: isTiny ? 16 : 20, paddingHorizontal: 16, paddingVertical: isTiny ? 14 : 16 }}
-                                className="flex-row items-center rounded-2xl bg-slate-50 active:opacity-70"
-                                onPress={() => {
-                                    setEditCard(menuCard);
-                                    setMenuCard(null);
-                                }}
-                            >
-                                <Text style={{ fontSize: isTiny ? 13 : 15 }} className="font-lufga-semibold text-slate-900">
-                                    Edit List
-                                </Text>
-                            </Pressable>
-                            <Pressable
-                                style={{ marginTop: isTiny ? 10 : 12, paddingHorizontal: 16, paddingVertical: isTiny ? 14 : 16 }}
-                                className="flex-row items-center rounded-2xl bg-red-50 active:opacity-70"
-                                onPress={() => {
-                                    const card = menuCard;
-                                    setMenuCard(null);
-                                    if (card) handleDelete(card);
-                                }}
-                            >
-                                <Text style={{ fontSize: isTiny ? 13 : 15 }} className="font-lufga-semibold text-red-600">
-                                    Delete List
-                                </Text>
-                            </Pressable>
+                            {/* Grab handle */}
+                            <View className="mb-4 items-center">
+                                <View className="h-1.5 w-12 rounded-full bg-slate-200" />
+                            </View>
+
+                            {/* Header: list icon, name, item count, close */}
+                            <View className="flex-row items-center">
+                                <View
+                                    style={{ height: isTiny ? 44 : 52, width: isTiny ? 44 : 52 }}
+                                    className="mr-3 items-center justify-center rounded-2xl bg-amber-100"
+                                >
+                                    <PackageOpen size={isTiny ? 20 : 24} color="#b77900" />
+                                </View>
+                                <View className="mr-3 flex-1 min-w-0">
+                                    <Text
+                                        style={{ fontSize: isTiny ? 17 : 20 }}
+                                        className="font-lufga-bold text-slate-950"
+                                        numberOfLines={1}
+                                    >
+                                        {menuCard?.name}
+                                    </Text>
+                                    <Text style={{ fontSize: bannerBodySize, marginTop: 2 }} className="font-lufga text-slate-400">
+                                        {menuCard?.items.length ?? 0} item{menuCard?.items.length === 1 ? '' : 's'} · Manage this list
+                                    </Text>
+                                </View>
+                                <Pressable
+                                    className="h-10 w-10 items-center justify-center rounded-full bg-slate-100 active:opacity-60"
+                                    onPress={() => setMenuCard(null)}
+                                >
+                                    <X size={18} color="#334155" />
+                                </Pressable>
+                            </View>
+
+                            {/* Actions */}
+                            <View style={{ marginTop: isTiny ? 16 : 22, gap: isTiny ? 10 : 12 }}>
+                                <Pressable
+                                    style={{ padding: isTiny ? 12 : 14 }}
+                                    className="flex-row items-center rounded-3xl border border-slate-100 bg-slate-50 active:opacity-70"
+                                    onPress={() => {
+                                        setEditCard(menuCard);
+                                        setMenuCard(null);
+                                    }}
+                                >
+                                    <View className="mr-3 h-11 w-11 items-center justify-center rounded-2xl bg-amber-100">
+                                        <Pencil size={19} color="#b77900" />
+                                    </View>
+                                    <View className="flex-1">
+                                        <Text style={{ fontSize: isTiny ? 14 : 16 }} className="font-lufga-semibold text-slate-900">
+                                            Edit list
+                                        </Text>
+                                        <Text style={{ fontSize: isTiny ? 11 : 12 }} className="mt-0.5 font-lufga text-slate-500">
+                                            Rename it or change auto-order
+                                        </Text>
+                                    </View>
+                                    <ChevronRight size={18} color="#94a3b8" />
+                                </Pressable>
+
+                                <Pressable
+                                    style={{ padding: isTiny ? 12 : 14 }}
+                                    className="flex-row items-center rounded-3xl border border-red-100 bg-red-50 active:opacity-70"
+                                    onPress={() => {
+                                        const card = menuCard;
+                                        setMenuCard(null);
+                                        if (card) handleDelete(card);
+                                    }}
+                                >
+                                    <View className="mr-3 h-11 w-11 items-center justify-center rounded-2xl bg-red-100">
+                                        <Trash2 size={19} color="#dc2626" />
+                                    </View>
+                                    <View className="flex-1">
+                                        <Text style={{ fontSize: isTiny ? 14 : 16 }} className="font-lufga-semibold text-red-600">
+                                            Delete list
+                                        </Text>
+                                        <Text style={{ fontSize: isTiny ? 11 : 12 }} className="mt-0.5 font-lufga text-red-400">
+                                            Removes the list and all its items
+                                        </Text>
+                                    </View>
+                                    <ChevronRight size={18} color="#f87171" />
+                                </Pressable>
+                            </View>
                         </Pressable>
                     </Pressable>
                 </Modal>
                 <ConfirmActionModal
                     visible={Boolean(deleteCardTarget)}
+                    icon={<Trash2 size={24} color="#EF4444" />}
                     title="Delete this list?"
-                    message={deleteCardTarget ? `${deleteCardTarget.name} and all saved items will be removed.` : ''}
+                    message={deleteCardTarget ? `"${deleteCardTarget.name}" and all its saved items will be removed.` : ''}
                     confirmLabel="Delete"
+                    loading={deleteCard.isPending}
                     onClose={() => setDeleteCardTarget(null)}
                     onConfirm={confirmDelete}
                 />

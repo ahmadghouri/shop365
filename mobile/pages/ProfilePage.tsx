@@ -38,7 +38,9 @@ import { AppBackground } from '@/components/AppBackground';
 import { LocationPickerModal } from '@/components/LocationPickerModal';
 import { useUpdateAvatarMutation } from '@/api/users/useUpdateAvatarMutation';
 import { logoutCurrentSession } from '@/api/auth/auth.service';
-import { ProfileSettingCard } from '@/components/reusable/ProfileSettingCard';
+import { ProfileSettingCard, ProfileSettingGroup } from '@/components/reusable/ProfileSettingCard';
+import { GlassCard } from '@/components/reusable/GlassCard';
+import { ConfirmActionModal } from '@/components/reusable/ConfirmActionModal';
 import { PageHeader } from '@/components/reusable/PageHeader';
 import { useMyRiderApplication } from '@/api/riders/useMyRiderApplication';
 
@@ -268,64 +270,66 @@ export function ProfilePage({
                             General
                         </Text>
 
-                        <ProfileSettingCard
-                            icon={<UserRound size={18} color="#b77900" />}
-                            label="Edit Profile"
-                            onPress={onEditProfile}
-                        />
-                        <ProfileSettingCard
-                            icon={<LockKeyhole size={18} color="#b77900" />}
-                            label="Change Password"
-                            onPress={onChangePassword}
-                        />
-                        <ProfileSettingCard
-                            icon={<Bell size={18} color="#b77900" />}
-                            label="Notifications"
-                            onPress={onNotificationSettings}
-                        />
-                        <ProfileSettingCard
-                            icon={<Shield size={18} color="#b77900" />}
-                            label="Security"
-                            onPress={onSecurity}
-                        />
-                        <ProfileSettingCard
-                            icon={<Sun size={18} color="#b77900" />}
-                            label="Theme"
-                            onPress={onTheme}
-                        />
-                        <ProfileSettingCard
-                            icon={<Languages size={18} color="#b77900" />}
-                            label="Language"
-                        />
-                        <ProfileSettingCard
-                            icon={<Star size={18} color="#b77900" />}
-                            label="My Reviews"
-                            onPress={onReviews}
-                        />
-                        <ProfileSettingCard
-                            icon={<Gift size={18} color="#b77900" />}
-                            label="Rewards"
-                            onPress={onRewards}
-                        />
-                        <ProfileSettingCard
-                            icon={<Ticket size={18} color="#b77900" />}
-                            label="Vouchers"
-                            onPress={onVouchers}
-                        />
-                        <ProfileSettingCard
-                            icon={<UserPlus size={18} color="#b77900" />}
-                            label="Invite Friends"
-                            onPress={onInviteFriends}
-                        />
-                        <ProfileSettingCard
-                            icon={<CreditCard size={18} color="#b77900" />}
-                            label="Payment Methods"
-                        />
-                        <ProfileSettingCard
-                            icon={<MapPin size={18} color="#b77900" />}
-                            label="Address"
-                            onPress={onAddresses}
-                        />
+                        <ProfileSettingGroup>
+                            <ProfileSettingCard
+                                icon={<UserRound size={18} color="#b77900" />}
+                                label="Edit Profile"
+                                onPress={onEditProfile}
+                            />
+                            <ProfileSettingCard
+                                icon={<LockKeyhole size={18} color="#b77900" />}
+                                label="Change Password"
+                                onPress={onChangePassword}
+                            />
+                            <ProfileSettingCard
+                                icon={<Bell size={18} color="#b77900" />}
+                                label="Notifications"
+                                onPress={onNotificationSettings}
+                            />
+                            <ProfileSettingCard
+                                icon={<Shield size={18} color="#b77900" />}
+                                label="Security"
+                                onPress={onSecurity}
+                            />
+                            <ProfileSettingCard
+                                icon={<Sun size={18} color="#b77900" />}
+                                label="Theme"
+                                onPress={onTheme}
+                            />
+                            <ProfileSettingCard
+                                icon={<Languages size={18} color="#b77900" />}
+                                label="Language"
+                            />
+                            <ProfileSettingCard
+                                icon={<Star size={18} color="#b77900" />}
+                                label="My Reviews"
+                                onPress={onReviews}
+                            />
+                            <ProfileSettingCard
+                                icon={<Gift size={18} color="#b77900" />}
+                                label="Rewards"
+                                onPress={onRewards}
+                            />
+                            <ProfileSettingCard
+                                icon={<Ticket size={18} color="#b77900" />}
+                                label="Vouchers"
+                                onPress={onVouchers}
+                            />
+                            <ProfileSettingCard
+                                icon={<UserPlus size={18} color="#b77900" />}
+                                label="Invite Friends"
+                                onPress={onInviteFriends}
+                            />
+                            <ProfileSettingCard
+                                icon={<CreditCard size={18} color="#b77900" />}
+                                label="Payment Methods"
+                            />
+                            <ProfileSettingCard
+                                icon={<MapPin size={18} color="#b77900" />}
+                                label="Address"
+                                onPress={onAddresses}
+                            />
+                        </ProfileSettingGroup>
                     </View>
 
                     {/* Partner */}
@@ -334,32 +338,53 @@ export function ProfilePage({
                             Partner
                         </Text>
 
-                        <ProfileSettingCard
-                            icon={<Bike size={18} color="#b77900" />}
-                            label={riderLabel}
-                            onPress={onRider}
-                        />
-                        <ProfileSettingCard
-                            icon={<Car size={18} color="#b77900" />}
-                            label="Become a Driver"
-                            onPress={onDriver}
-                        />
-                        <ProfileSettingCard
-                            icon={<Store size={18} color="#b77900" />}
-                            label="Become a Vendor"
-                            onPress={onProvider}
-                        />
+                        <ProfileSettingGroup>
+                            <ProfileSettingCard
+                                icon={<Bike size={18} color="#b77900" />}
+                                label={riderLabel}
+                                onPress={onRider}
+                            />
+                            <ProfileSettingCard
+                                icon={<Car size={18} color="#b77900" />}
+                                label="Become a Driver"
+                                onPress={onDriver}
+                            />
+                            <ProfileSettingCard
+                                icon={<Store size={18} color="#b77900" />}
+                                label="Become a Vendor"
+                                onPress={onProvider}
+                            />
+                        </ProfileSettingGroup>
                     </View>
 
                     {/* Logout */}
                     <View className={`${sectionPaddingX} mt-5 mb-3`}>
-                        <Pressable
-                            className={`flex-row items-center justify-center rounded-2xl bg-red-50 ${isTinyScreen ? 'py-3' : 'py-4'} active:opacity-70`}
-                            onPress={handleLogout}
-                        >
-                            <LogOut size={20} color="#ef4444" className="shrink-0" />
-                            <Text className="ml-2 font-lufga-bold text-red-600">Logout</Text>
-                        </Pressable>
+                        <GlassCard variant="light" className="rounded-3xl">
+                            <Pressable
+                                className="flex-row items-center bg-white/60 px-3.5 py-3 active:bg-red-50"
+                                onPress={handleLogout}
+                            >
+                                <View
+                                    style={{ height: isTinyScreen ? 34 : 38, width: isTinyScreen ? 34 : 38 }}
+                                    className="shrink-0 items-center justify-center rounded-xl bg-red-500"
+                                >
+                                    <LogOut size={18} color="#ffffff" />
+                                </View>
+                                <View className="ml-3 flex-1 min-w-0">
+                                    <Text
+                                        className={`${isTinyScreen ? 'text-[13px]' : 'text-[15px]'} font-lufga-semibold text-red-600`}
+                                    >
+                                        Log out
+                                    </Text>
+                                    <Text className="mt-0.5 text-xs font-lufga text-slate-400" numberOfLines={1}>
+                                        Sign out of your Shop365 account
+                                    </Text>
+                                </View>
+                                <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-50">
+                                    <ChevronRight size={16} color="#ef4444" />
+                                </View>
+                            </Pressable>
+                        </GlassCard>
                     </View>
 
                     {/* App version */}
@@ -371,41 +396,15 @@ export function ProfilePage({
 
             <LocationPickerModal visible={showMapPicker} onClose={() => setShowMapPicker(false)} />
 
-            <Modal
+            <ConfirmActionModal
                 visible={showLogoutConfirm}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setShowLogoutConfirm(false)}
-            >
-                <Pressable
-                    className="flex-1 items-center justify-center bg-black/50 px-6"
-                    onPress={() => setShowLogoutConfirm(false)}
-                >
-                    <Pressable
-                        className="w-full max-w-md rounded-3xl bg-white p-6"
-                        onPress={(event) => event.stopPropagation()}
-                    >
-                        <Text className="text-2xl font-lufga-bold text-slate-900">Logout?</Text>
-                        <Text className="mt-2 text-base leading-6 font-lufga text-slate-500">
-                            Are you sure you want to logout from your account?
-                        </Text>
-                        <View className="mt-6 flex-row gap-3">
-                            <Pressable
-                                className="flex-1 items-center justify-center rounded-full border border-slate-200 py-3 active:opacity-70"
-                                onPress={() => setShowLogoutConfirm(false)}
-                            >
-                                <Text className="font-lufga-semibold text-slate-700">Cancel</Text>
-                            </Pressable>
-                            <Pressable
-                                className="flex-1 items-center justify-center rounded-full bg-red-500 py-3 active:opacity-80"
-                                onPress={confirmLogout}
-                            >
-                                <Text className="font-lufga-semibold text-white">Logout</Text>
-                            </Pressable>
-                        </View>
-                    </Pressable>
-                </Pressable>
-            </Modal>
+                icon={<LogOut size={24} color="#EF4444" />}
+                title="Log out?"
+                message="You'll need to sign in again to place orders and see your lists."
+                confirmLabel="Log out"
+                onClose={() => setShowLogoutConfirm(false)}
+                onConfirm={confirmLogout}
+            />
 
         </AppBackground>
     );

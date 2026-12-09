@@ -1,4 +1,5 @@
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Package, X } from 'lucide-react-native';
 import { useOrderDetail } from '@/api/orders/useOrderQueries';
 import { API_BASE_URL } from '@/api/client';
@@ -16,13 +17,14 @@ function formatDate(iso: string) {
 type Props = { orderId: string; onClose: () => void };
 
 export function OrderDetailModal({ orderId, onClose }: Props) {
+    const insets = useSafeAreaInsets();
     const { data: order, isLoading } = useOrderDetail(orderId);
     const shortId = orderId.slice(-6).toUpperCase();
 
     return (
-        <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+        <Modal visible animationType="slide" transparent onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
             <Pressable className="flex-1 justify-end bg-black/40" onPress={onClose}>
-                <Pressable className="rounded-t-[32px] bg-white px-5 pb-10 pt-4 max-h-[80%]" onPress={() => { }}>
+                <Pressable className="rounded-t-[32px] bg-white px-5 pt-4 max-h-[80%]" style={{ paddingBottom: insets.bottom + 28 }} onPress={() => { }}>
                     {/* Handle */}
                     <View className="w-10 h-1 rounded-full bg-slate-200 self-center mb-4" />
 

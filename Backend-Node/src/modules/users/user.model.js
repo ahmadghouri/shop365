@@ -20,6 +20,9 @@ const userSchema = new mongoose.Schema(
     latitude: { type: Number },
     longitude: { type: Number },
     expo_push_token: { type: String, default: null, index: true },
+    // Own invite code, created when first needed. No default: the unique index
+    // only skips users whose field is missing.
+    referral_code: { type: String, unique: true, sparse: true },
     push_platform: { type: String, enum: ['android', 'ios', null], default: null },
     email_verified_at: { type: Date },
     deleted_at: { type: Date },

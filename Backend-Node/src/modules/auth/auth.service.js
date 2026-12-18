@@ -4,6 +4,8 @@ const { generateToken } = require('../../utils/jwt');
 const { UserRole } = require('../../common/enums');
 const LoginSession = require('./login-session.model');
 const { notifyUser } = require('../../services/socket.service');
+const referralService = require('../referrals/referral.service');
+const logger = require('../../config/logger');
 
 function phoneCandidates(phone) {
   const digits = String(phone || '').replace(/\D/g, '');
@@ -28,6 +30,8 @@ class AuthService {
       throw error;
     }
 
+    const referral = await referralService.resolveSignupCode(data.referral_code);
+
     const user = await User.create({
       name: data.name || null,
       phone_no: data.phone_no,
@@ -35,6 +39,12 @@ class AuthService {
       password: await hashPassword(data.password),
       role: UserRole.END_USER,
     });
+    if (referral) {
+      // The account exists now — a referral problem must not fail the signup.
+      await referralService.applySignup(user, referral).catch((error) =>
+        logger.error(`Referral signup failed for user ${user._id}: ${error.message}`),
+      );
+    }
 
     const session = await LoginSession.create({
       user_id: user._id,

@@ -112,7 +112,7 @@ async function storeRiderReview(req, res, next) {
 async function store(req, res, next) {
   try {
     const { business_id, order_id, rating, comments } = req.body;
-    if (!business_id || !order_id || !rating || !comments) {
+    if (!business_id || !order_id || !rating) {
       return res.status(422).json({ message: 'Validation failed' });
     }
     const user = req.user;
@@ -120,7 +120,7 @@ async function store(req, res, next) {
     if (existing) {
       return res.status(422).json({ message: 'You have already reviewed this order.' });
     }
-    await Review.create({ user_id: user._id, business_id, order_id, rating, comments });
+    await Review.create({ user_id: user._id, business_id, order_id, rating, comments: comments || '' });
     res.json({ message: 'Review submitted successfully.' });
   } catch (error) { next(error); }
 }

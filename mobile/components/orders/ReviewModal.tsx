@@ -42,10 +42,6 @@ export function ReviewModal({
             Alert.alert('Rate your order', 'Please tap the stars to rate your order.');
             return;
         }
-        if (businessId && !orderComment.trim()) {
-            Alert.alert('Add a comment', 'Please write a short comment about your order.');
-            return;
-        }
         if (hasRider && riderRating < 1) {
             Alert.alert('Rate your rider', 'Please tap the stars to rate your rider.');
             return;
@@ -53,7 +49,7 @@ export function ReviewModal({
 
         setSubmitting(true);
         try {
-            // Vendor/order review (needs a comment per backend).
+            // Comments are optional, stars are enough.
             if (businessId) {
                 await submitReview({
                     business_id: businessId,
@@ -62,7 +58,6 @@ export function ReviewModal({
                     comments: orderComment.trim(),
                 });
             }
-            // Rider review (comment optional).
             if (hasRider) {
                 await submitRiderReview({
                     order_id: orderId,
@@ -109,7 +104,7 @@ export function ReviewModal({
                                 <TextInput
                                     value={orderComment}
                                     onChangeText={setOrderComment}
-                                    placeholder="Tell us about the food/order…"
+                                    placeholder="Tell us about your order (optional)"
                                     placeholderTextColor="#94a3b8"
                                     multiline
                                     className="mt-3 min-h-16 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-lufga text-slate-900"

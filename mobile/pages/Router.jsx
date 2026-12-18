@@ -26,6 +26,8 @@ import { ChangePasswordPage } from './ChangePasswordPage';
 import { SecurityPage } from '../components/security/SecurityPage';
 import { ThemePage } from './ThemePage';
 import { MyReviewsPage } from './MyReviewsPage';
+import { InviteFriendsPage } from './InviteFriendsPage';
+import { VouchersPage } from './VouchersPage';
 import { AddressesPage } from './AddressesPage';
 import { NotificationSettingsPage } from './NotificationSettingsPage';
 import { useNotificationSettingsStore } from '../lib/notificationSettingsStore';
@@ -65,6 +67,8 @@ export function Router() {
     const [showSecurity, setShowSecurity] = useState(false);
     const [showTheme, setShowTheme] = useState(false);
     const [showReviews, setShowReviews] = useState(false);
+    const [showInvite, setShowInvite] = useState(false);
+    const [showVouchers, setShowVouchers] = useState(false);
     const [showAddresses, setShowAddresses] = useState(false);
     const [showNotifSettings, setShowNotifSettings] = useState(false);
     const [showRider, setShowRider] = useState(false);
@@ -97,6 +101,8 @@ export function Router() {
         } else {
             disconnectSocket();
             setShowSecurity(false);
+            setShowInvite(false);
+            setShowVouchers(false);
             setActiveTab('home');
         }
     }, [isAuthenticated]);
@@ -242,6 +248,30 @@ export function Router() {
             );
         }
 
+        if (showInvite) {
+            return (
+                <InviteFriendsPage
+                    onBack={() => setShowInvite(false)}
+                    onVouchers={() => {
+                        setShowInvite(false);
+                        setShowVouchers(true);
+                    }}
+                />
+            );
+        }
+
+        if (showVouchers) {
+            return (
+                <VouchersPage
+                    onBack={() => setShowVouchers(false)}
+                    onInviteFriends={() => {
+                        setShowVouchers(false);
+                        setShowInvite(true);
+                    }}
+                />
+            );
+        }
+
         if (showAddresses) {
             return <AddressesPage onBack={() => setShowAddresses(false)} />;
         }
@@ -344,6 +374,8 @@ export function Router() {
                             onSecurity={() => setShowSecurity(true)}
                             onTheme={() => setShowTheme(true)}
                             onReviews={() => setShowReviews(true)}
+                            onVouchers={() => setShowVouchers(true)}
+                            onInviteFriends={() => setShowInvite(true)}
                             onAddresses={() => setShowAddresses(true)}
                             onNotificationSettings={() => setShowNotifSettings(true)}
                             onRider={() => setShowRider(true)}
@@ -362,6 +394,7 @@ export function Router() {
                             onTrackOrder={(orderId) => setTrackingOrder({ _id: orderId })}
                             onSecurity={() => setShowSecurity(true)}
                             onRiderApplication={() => setShowRider(true)}
+                            onVouchers={() => setShowVouchers(true)}
                         />
                     );
                 default: // home

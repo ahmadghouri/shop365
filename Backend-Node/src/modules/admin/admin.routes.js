@@ -3,6 +3,9 @@ const router = Router();
 const ctrl = require('./admin.controller');
 const { authenticate } = require('../../middleware/auth.middleware');
 const { requireAdmin } = require('../../middleware/role.middleware');
+const { validate } = require('../../middleware/validation.middleware');
+const referralCtrl = require('../referrals/referral.controller');
+const { settingsSchema } = require('../referrals/referral.validation');
 
 // All admin routes under /admin prefix with auth + admin middleware
 router.use(authenticate, requireAdmin);
@@ -31,5 +34,9 @@ router.get('/rider-cancellations', ctrl.riderCancellations);
 router.put('/orders/:id/cancel', ctrl.adminCancelOrder);
 router.put('/orders/:id/send-to-platform', ctrl.adminSendToPlatform);
 router.put('/admins/:id', ctrl.updateAdmin);
+// Invite-a-friend rewards
+router.get('/referrals', referralCtrl.adminList);
+router.get('/referral-settings', referralCtrl.getSettings);
+router.put('/referral-settings', validate(settingsSchema), referralCtrl.updateSettings);
 
 module.exports = router;

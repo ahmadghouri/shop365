@@ -14,6 +14,7 @@ const registerSchema = z.object({
   platform: z.enum(['android', 'ios', 'web', 'unknown']).optional(),
   device: z.string().max(200).optional(),
   geo: geoSchema,
+  referral_code: z.string().max(20).optional(),
 });
 
 const loginSchema = z.object({

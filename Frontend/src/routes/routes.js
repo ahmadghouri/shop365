@@ -92,6 +92,12 @@ const routes = [
     component: ForgotPassword,
   },
   {
+    // Link shared from the app's "Invite Friends" page
+    path: "/invite/:code",
+    name: "Invite",
+    component: () => import("../pages/InvitePage.vue"),
+  },
+  {
     path: "/register/complete",
     name: "compRegister",
     component: RegisterComplete,
@@ -313,6 +319,15 @@ const routes = [
         component: ViewVoucher,
         meta: {
           requiresAdminAuth: true,
+        },
+      },
+      {
+        path: "referrals",
+        name: "Referrals",
+        component: () => import("../pages/Admin/Referrals.vue"),
+        meta: {
+          requiresAdminAuth: true,
+          adminOnly: true,
         },
       },
       {

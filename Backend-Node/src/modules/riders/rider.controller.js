@@ -17,6 +17,7 @@ const {
   alertPlatformRiders,
 } = require("../../services/socket.service");
 const orderService = require("../orders/order.service");
+const { onOrderDelivered } = require("../referrals/referral.service");
 
 // Accepts +92XXXXXXXXXX / 03XXXXXXXXX and matches the stored formats.
 function phoneCandidates(phone) {
@@ -998,6 +999,8 @@ class RiderController {
             : "This order changed in the meantime. Please refresh.",
         });
       }
+
+      if (status === "delivered") onOrderDelivered(order);
 
       // Keep the shop's orders board in sync with the rider's progress.
       emitToBusinessStaff(

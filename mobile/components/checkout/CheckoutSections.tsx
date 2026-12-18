@@ -383,7 +383,17 @@ export function PaymentSection({
     );
 }
 
-export function BillSection({ subtotal, delivery, total }: { subtotal: number; delivery: number; total: number }) {
+export function BillSection({
+    subtotal,
+    delivery,
+    discount = 0,
+    total,
+}: {
+    subtotal: number;
+    delivery: number;
+    discount?: number;
+    total: number;
+}) {
     return (
         <GlassCard variant="light" className="rounded-3xl">
             <View className="p-4">
@@ -398,6 +408,12 @@ export function BillSection({ subtotal, delivery, total }: { subtotal: number; d
                         {delivery > 0 ? rs(delivery) : 'Free'}
                     </Text>
                 </View>
+                {discount > 0 ? (
+                    <View className="flex-row justify-between py-1">
+                        <Text className="text-sm font-lufga text-slate-500">Voucher</Text>
+                        <Text className="text-sm font-lufga-semibold text-emerald-600">− {rs(discount)}</Text>
+                    </View>
+                ) : null}
                 <View className="mt-3 flex-row items-center justify-between border-t border-dashed border-slate-200 pt-3">
                     <Text className="text-base font-lufga-semibold text-slate-900">To pay</Text>
                     <Text className="text-xl font-lufga-bold text-slate-950">{rs(total)}</Text>

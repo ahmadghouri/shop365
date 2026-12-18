@@ -25,6 +25,8 @@ module.exports = {
   MAIL_MAILER: optional('MAIL_MAILER', 'log'),
   MAIL_FROM_ADDRESS: optional('MAIL_FROM_ADDRESS', 'noreply@shop365.com'),
   MAIL_FROM_NAME: optional('MAIL_FROM_NAME', 'Shop365'),
+  // Public website address, used in invite links
+  WEBSITE_URL: optional('WEBSITE_URL', 'https://pakmovie.online').replace(/\/+$/, ''),
   POS_PRODUCTS_URL: optional('POS_PRODUCTS_URL', ''),
   CLOUDINARY_CLOUD_NAME: optional('CLOUDINARY_CLOUD_NAME', ''),
   CLOUDINARY_API_KEY: optional('CLOUDINARY_API_KEY', ''),

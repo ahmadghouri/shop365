@@ -24,6 +24,7 @@ router.get('/allproducts', productCtrl.getProducts);
 router.get('/orders', orderCtrl.viewRestaurantOrders);
 router.put('/orders/:id/assign-rider', orderCtrl.assignRider);
 router.put('/orders/:id/send-to-platform', orderCtrl.sendToPlatform);
+router.put('/orders/:id/self-deliver', orderCtrl.selfDeliver);
 router.post('/products/discount', productCtrl.updateDiscount);
 router.get('/products/removeDiscount', productCtrl.removeDiscount);
 router.post('/add-products', upload.single('image'), productCtrl.addProduct);

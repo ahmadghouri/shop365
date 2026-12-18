@@ -23,7 +23,8 @@ async function createVoucher(req, res, next) {
 
 async function getVoucher(req, res, next) {
   try {
-    const vouchers = await Voucher.find().populate('business_id', 'name').sort({ createdAt: -1 });
+    // Shop vouchers only; customers' referral vouchers would flood the list.
+    const vouchers = await Voucher.find({ user_id: null }).populate('business_id', 'name').sort({ createdAt: -1 });
     successResponse(res, vouchers, 'Vouchers retrieved successfully');
   } catch (error) { next(error); }
 }

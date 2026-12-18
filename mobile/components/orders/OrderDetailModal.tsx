@@ -111,12 +111,12 @@ export function OrderDetailModal({ orderId, onClose }: Props) {
 
                             {/* Summary */}
                             <View className="mt-4 bg-slate-50 rounded-2xl p-4">
-                                {(order.delivery_charge ?? 0) > 0 && (
+                                {((order.delivery_charge ?? 0) > 0 || (order.voucher_discount ?? 0) > 0) && (
                                     <>
                                         <View className="flex-row justify-between py-1 border-b border-slate-100">
                                             <Text className="text-sm font-lufga text-slate-500">Subtotal</Text>
                                             <Text className="text-sm font-lufga text-slate-700">
-                                                Rs {((order.total_amount ?? 0) - (order.delivery_charge ?? 0)).toLocaleString()}
+                                                Rs {((order.total_amount ?? 0) - (order.delivery_charge ?? 0) + (order.voucher_discount ?? 0)).toLocaleString()}
                                             </Text>
                                         </View>
                                         <View className="flex-row justify-between py-1 border-b border-slate-100">
@@ -125,6 +125,14 @@ export function OrderDetailModal({ orderId, onClose }: Props) {
                                                 Rs {(order.delivery_charge ?? 0).toLocaleString()}
                                             </Text>
                                         </View>
+                                        {(order.voucher_discount ?? 0) > 0 ? (
+                                            <View className="flex-row justify-between py-1 border-b border-slate-100">
+                                                <Text className="text-sm font-lufga text-slate-500">Voucher</Text>
+                                                <Text className="text-sm font-lufga text-emerald-600">
+                                                    − Rs {(order.voucher_discount ?? 0).toLocaleString()}
+                                                </Text>
+                                            </View>
+                                        ) : null}
                                     </>
                                 )}
                                 <View className="flex-row justify-between pt-2">

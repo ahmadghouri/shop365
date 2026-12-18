@@ -8,6 +8,10 @@ const orderSchema = new mongoose.Schema({
   delivery_fee: { type: Number, default: 0 },
   status: { type: String, enum: Object.values(OrderStatus), default: OrderStatus.PENDING },
   voucher_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Voucher' },
+  // Discount taken off this order, and who bears it. "platform" (referral
+  // vouchers): Shop365 owes the shop this amount. "shop": the shop's own voucher.
+  voucher_discount: { type: Number, default: 0 },
+  discount_paid_by: { type: String, enum: ['shop', 'platform', null], default: null },
   // Who delivers this order:
   //   restaurant — the business's own riders (the business assigns one)
   //   platform   — the open pool of platform riders (business has no riders,

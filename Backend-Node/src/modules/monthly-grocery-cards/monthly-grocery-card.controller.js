@@ -420,6 +420,7 @@ async function placeOrder(req, res, next) {
       address_id: addressId,
       payment_method: req.body?.payment_method,
       payment_screenshot: req.body?.payment_screenshot,
+      voucher_code: req.body?.voucher_code,
     });
     successResponse(res, { orders }, "Monthly package ordered");
   } catch (error) {

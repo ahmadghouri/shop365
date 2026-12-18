@@ -13,7 +13,7 @@ import {
   LayoutGrid, Users, Store, BarChart3, ShoppingBag, Ticket,
   GraduationCap, Image, Package, ShoppingCart, Building2,
   Percent, Star, LogOut, ChevronLeft, ChevronRight, ShoppingBasket,
-  Settings, Bike, AlertTriangle
+  Settings, Bike, AlertTriangle, Gift
 } from 'lucide-vue-next'
 
 const props = defineProps({
@@ -46,6 +46,7 @@ const adminMenuItems = [
   { label: 'Stats', to: '/admin/stats', icon: BarChart3 },
   { label: 'SHOP365 Store', to: '/admin/shop365/users', icon: ShoppingBag },
   { label: 'Voucher', to: '/admin/vouchers', icon: Ticket },
+  { label: 'Invite Rewards', to: '/admin/referrals', icon: Gift },
   { label: 'Intern Applications', to: '/admin/internship-applications', icon: GraduationCap },
   { label: 'Rider Applications', to: '/admin/rider-applications', icon: Bike },
   { label: 'Rider Cancellations', to: '/admin/rider-cancellations', icon: AlertTriangle },

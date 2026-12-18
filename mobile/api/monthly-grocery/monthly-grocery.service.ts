@@ -130,6 +130,7 @@ export type PlaceMonthlyPackageOrderPayload = {
     address_id: string;
     payment_method?: string;
     payment_screenshot?: string;
+    voucher_code?: string;
 };
 
 /** Order every product in the package (one order per shop). The package itself is kept. */

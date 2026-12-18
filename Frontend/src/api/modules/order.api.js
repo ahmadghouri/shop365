@@ -13,6 +13,7 @@ export const orderApi = {
   getRestaurantOrders: (params) => http.get(ENDPOINTS.RESTAURANT_ORDERS, { params }),
   assignRider: (id, rider_id) => http.put(ENDPOINTS.ORDER_ASSIGN_RIDER(id), { rider_id }),
   sendToPlatform: (id) => http.put(ENDPOINTS.ORDER_SEND_TO_PLATFORM(id)),
+  selfDeliver: (id) => http.put(ENDPOINTS.ORDER_SELF_DELIVER(id)),
 
   // Super admin
   getBusinessOrders: (id) => http.get(ENDPOINTS.ADMIN_BUSINESS_ORDERS(id)),

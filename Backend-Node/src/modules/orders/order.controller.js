@@ -201,6 +201,16 @@ async function sendToPlatform(req, res, next) {
   } catch (error) { next(error); }
 }
 
+async function selfDeliver(req, res, next) {
+  try {
+    if (!(await canManageOrder(req.user, req.params.id))) {
+      return res.status(403).json({ message: 'You are not allowed to update this order' });
+    }
+    const order = await orderService.selfDeliver(req.params.id);
+    successResponse(res, order, 'Order is out for delivery');
+  } catch (error) { next(error); }
+}
+
 async function superAdminOrders(req, res, next) {
   try {
     const businessId = req.params.id;
@@ -236,4 +246,4 @@ async function deleteAllOrders(req, res, next) {
   } catch (error) { next(error); }
 }
 
-module.exports = { placeOrder, viewOrders, show, updateStatus, reorder, viewRestaurantOrders, assignRider, sendToPlatform, superAdminOrders, getGroceryOrders, deleteAllOrders };
+module.exports = { placeOrder, viewOrders, show, updateStatus, reorder, viewRestaurantOrders, assignRider, sendToPlatform, selfDeliver, superAdminOrders, getGroceryOrders, deleteAllOrders };

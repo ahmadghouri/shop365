@@ -67,6 +67,8 @@ export type OrderDetail = Order & {
     items: OrderItemDetail[];
     total_amount: number;
     delivery_charge: number;
+    /** Voucher discount already taken off `total_amount`. */
+    voucher_discount?: number;
     status_history?: { status: string; at: string; _id?: string }[];
     /** True once the customer has reviewed the vendor for this order. */
     reviewed?: boolean;

@@ -6,6 +6,12 @@ const Product = require("../products/product.model");
 const Business = require("../businesses/business.model");
 const Voucher = require("../vouchers/voucher.model");
 const VoucherUsage = require("../vouchers/voucher-usage.model");
+const {
+  priceVoucher,
+  claimPersonalVoucher,
+  releasePersonalVoucher,
+} = require("../vouchers/voucher.service");
+const { onOrderDelivered } = require("../referrals/referral.service");
 const Perscription = require("../perscriptions/perscription.model");
 const Address = require("../addresses/address.model");
 const User = require("../users/user.model");
@@ -186,7 +192,7 @@ class OrderService {
     let voucher = null;
     if (data.voucher_code) {
       voucher = await Voucher.findOne({
-        code: data.voucher_code.toLowerCase(),
+        code: String(data.voucher_code).trim().toLowerCase(),
         deleted_at: null,
       });
       if (!voucher)
@@ -262,18 +268,28 @@ class OrderService {
       }
     }
 
+    // The voucher goes to one shop's order in the cart.
+    const isPersonalVoucher = !!voucher?.user_id;
+    let voucherFor = null; // { shop, discount }
+    if (voucher) {
+      const subtotals = {};
+      for (const [bid, group] of Object.entries(groups)) subtotals[bid] = lineSubtotal(group.items);
+      voucherFor = priceVoucher(voucher, userId, subtotals);
+      // Claimed before any order exists, so a lost race creates nothing.
+      if (isPersonalVoucher) await claimPersonalVoucher(voucher);
+    }
+
     // Pass 2: all validations passed — now create orders
     for (const [businessId, group] of Object.entries(groups)) {
       const items = group.items;
       const subtotal = lineSubtotal(items);
       const deliveryFee = Number(group.business?.delivery_fee) || 0;
 
-      let voucherDiscount = 0;
-      if (voucher && voucher.business_id.toString() === businessId) {
-        voucherDiscount = voucher.discount_amount;
+      const useVoucher = voucherFor?.shop === businessId;
+      const voucherDiscount = useVoucher ? voucherFor.discount : 0;
+      if (useVoucher && !isPersonalVoucher) {
         await VoucherUsage.create({ voucher_id: voucher._id, user_id: userId });
       }
-
 
       const total =
         Math.max(0, subtotal - voucherDiscount) + deliveryFee;
@@ -284,13 +300,21 @@ class OrderService {
         user_id: userId,
         total_price: total,
         delivery_fee: deliveryFee,
-        voucher_id: voucher?._id,
+        voucher_id: useVoucher ? voucher._id : undefined,
+        voucher_discount: voucherDiscount,
+        discount_paid_by: !voucherDiscount ? null : isPersonalVoucher ? "platform" : "shop",
         address_id: chosenAddress?._id || null,
         payment_method: paymentMethod,
         payment_screenshot: paymentScreenshot,
         delivery_mode: deliveryMode,
         estimated_delivery_at: estimateDeliveryAt("pending", placedAt),
         status_history: [{ status: "pending", at: placedAt }],
+      }).catch(async (error) => {
+        // Give the voucher back unless an earlier order of this batch used it.
+        if (isPersonalVoucher && !orders.some((o) => o.voucher_id)) {
+          await releasePersonalVoucher(voucher._id);
+        }
+        throw error;
       });
 
       await OrderItem.insertMany(
@@ -472,6 +496,9 @@ class OrderService {
         status: o.status,
         total_price: o.total_price,
         delivery_fee: o.delivery_fee || 0,
+        // "platform" = Shop365 covers this discount and owes it to the shop
+        voucher_discount: o.voucher_discount || 0,
+        discount_paid_by: o.discount_paid_by || null,
         delivered_at: o.delivered_at || null,
         rider_id: o.rider_id ? o.rider_id._id.toString() : null,
         // restaurant = own riders, platform = platform rider pool (old orders: null)
@@ -549,6 +576,23 @@ class OrderService {
     const order = await Order.findByIdAndUpdate(orderId, update, {
       returnDocument: "after",
     });
+
+    if (order && status === "delivered") onOrderDelivered(order);
+    // Cancelled before delivery → the customer gets a referral voucher back.
+    if (
+      order &&
+      status === "cancelled" &&
+      order.discount_paid_by === "platform" &&
+      !order.delivered_at
+    ) {
+      // Unlinking it first makes this happen once, even if the order is
+      // cancelled again after the voucher was used on another order.
+      const unlinked = await Order.findOneAndUpdate(
+        { _id: order._id, voucher_id: { $ne: null } },
+        { $unset: { voucher_id: 1 } },
+      );
+      if (unlinked) await releasePersonalVoucher(unlinked.voucher_id);
+    }
 
     if (order) {
       // Keep every open orders board for this shop in sync (other staff / tabs).
@@ -778,6 +822,38 @@ class OrderService {
       reference_type: "order",
     });
     return { order: updated, rider };
+  }
+
+  /**
+   * The shop delivers the order itself, without a rider. Takes it out of the
+   * platform pool and marks it on the way; the shop then marks it delivered.
+   */
+  async selfDeliver(orderId) {
+    // One atomic write, so a rider accepting at the same moment can't be overwritten.
+    const before = await Order.findOneAndUpdate(
+      { _id: orderId, status: "preparing", rider_id: null },
+      { $set: { delivery_mode: "restaurant", rider_stage: null } },
+    );
+    if (!before) {
+      const current = await Order.findById(orderId).select("status rider_id");
+      throw Object.assign(
+        new Error(
+          current?.rider_id
+            ? "A rider already has this order"
+            : "You can deliver an order yourself only while it is preparing",
+        ),
+        { statusCode: 409 },
+      );
+    }
+    if (before.rider_cancel?.status === "pending") {
+      await Order.updateOne(
+        { _id: orderId },
+        { $set: { "rider_cancel.status": "resolved", "rider_cancel.resolution": "reassigned" } },
+      );
+    }
+    const order = await this.updateOrderStatus(orderId, "out_for_delivery");
+    if (before.delivery_mode !== "restaurant") refreshPlatformPool();
+    return order;
   }
 
   /**

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useKeyboardAwareScroll } from '@/lib/useKeyboardAwareScroll';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { useRegisterMutation } from '@/api/auth/useRegisterMutation';
+import { useReferralCodeCheck } from '@/api/referrals/useReferralQueries';
 import { AppBackground } from '@/components/AppBackground';
 import { GlassCard } from '@/components/reusable/GlassCard';
 import { GradientPill } from '@/components/reusable/GradientPill';
@@ -28,6 +29,10 @@ export function RegisterScreen({ onSuccess, onLogin }: RegisterScreenProps) {
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [validationError, setValidationError] = useState('');
+    const [referralCode, setReferralCode] = useState('');
+    // Looked up once the customer leaves the box, not on every letter.
+    const [codeToCheck, setCodeToCheck] = useState('');
+    const { data: codeCheck } = useReferralCodeCheck(codeToCheck);
 
     const registerMutation = useRegisterMutation();
     const { detectLocation } = useLocation();
@@ -58,6 +63,7 @@ export function RegisterScreen({ onSuccess, onLogin }: RegisterScreenProps) {
                 phone_no: toPakistanLocal(phone),
                 email: email || undefined,
                 password,
+                referral_code: referralCode || undefined,
                 platform: Platform.OS === 'web' ? 'web' : Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'unknown',
                 device: getLoginDeviceName(),
                 geo: {
@@ -231,7 +237,7 @@ export function RegisterScreen({ onSuccess, onLogin }: RegisterScreenProps) {
                             </View>
 
                             {/* Confirm Password */}
-                            <View className="mb-8 mx-4">
+                            <View className="mb-5 mx-4">
                                 <Text className="text-base font-normal font-lufga text-slate-800 mb-2">Confirm Password</Text>
                                 <View className="bg-white rounded-full px-5 h-14 justify-center shadow-sm flex-row items-center">
                                     <TextInput
@@ -249,6 +255,38 @@ export function RegisterScreen({ onSuccess, onLogin }: RegisterScreenProps) {
                                         }
                                     </Pressable>
                                 </View>
+                            </View>
+
+                            {/* Referral code (optional) */}
+                            <View className="mb-8 mx-4">
+                                <Text className="text-base font-normal font-lufga text-slate-800 mb-2">
+                                    Referral code <Text className="text-app-muted font-light">(optional)</Text>
+                                </Text>
+                                <View className="bg-white rounded-full px-5 h-14 justify-center shadow-sm">
+                                    <TextInput
+                                        className="text-base text-slate-800"
+                                        placeholder="ALI4821"
+                                        placeholderTextColor="#9ca3af"
+                                        autoCapitalize="characters"
+                                        autoCorrect={false}
+                                        maxLength={20}
+                                        value={referralCode}
+                                        onChangeText={(value) => {
+                                            setReferralCode(value.replace(/\s/g, '').toUpperCase());
+                                            setCodeToCheck('');
+                                        }}
+                                        onBlur={() => setCodeToCheck(referralCode)}
+                                    />
+                                </View>
+                                {codeToCheck && codeCheck ? (
+                                    <Text
+                                        className={`mt-2 px-5 text-xs font-lufga ${codeCheck.valid ? 'text-emerald-600' : 'text-red-600'}`}
+                                    >
+                                        {codeCheck.valid
+                                            ? `Invited by ${codeCheck.invited_by || 'a friend'}${codeCheck.friend_amount ? `. You get Rs ${codeCheck.friend_amount} off!` : ''}`
+                                            : 'This code is not valid. Check it or leave it empty.'}
+                                    </Text>
+                                ) : null}
                             </View>
 
                             {/* Register Button */}

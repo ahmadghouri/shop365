@@ -179,6 +179,9 @@
             <Badge v-else-if="order.delivery_mode === 'platform'" variant="outline" class="gap-1 text-[11px]">
               <Truck class="w-3 h-3" /> Platform riders
             </Badge>
+            <Badge v-else-if="order.status === 'out_for_delivery'" variant="outline" class="gap-1 text-[11px]">
+              <Store class="w-3 h-3" /> Delivering yourself
+            </Badge>
             <Badge v-else-if="needsRider(order.status)" variant="outline"
               class="gap-1 text-[11px] border-dashed border-amber-500/50 text-amber-600">
               <Bike class="w-3 h-3" /> Needs a rider
@@ -320,6 +323,22 @@
                     Send to platform riders
                   </Button>
                 </template>
+              </div>
+
+              <!-- No rider: the shop takes it -->
+              <div v-if="!selectedOrder.rider_id"
+                class="flex flex-col gap-3 rounded-lg border bg-background p-3 sm:col-span-2 sm:flex-row sm:items-center">
+                <div class="flex-1">
+                  <p class="flex items-center gap-1.5 text-sm font-semibold"><Store class="h-4 w-4" /> Deliver it yourself</p>
+                  <p class="mt-0.5 text-xs text-muted-foreground">
+                    No rider needed. The customer is told it's on the way, then you mark it delivered.
+                  </p>
+                </div>
+                <Button size="sm" :disabled="selfDelivering || assigning || sendingToPlatform" @click="deliverMyself">
+                  <Loader2 v-if="selfDelivering" class="w-4 h-4 mr-1.5 animate-spin" />
+                  <Store v-else class="w-4 h-4 mr-1.5" />
+                  I'll deliver it
+                </Button>
               </div>
             </div>
 
@@ -480,7 +499,7 @@ import {
   RefreshCw, Clock, User, Phone, MapPin, ShoppingCart, Eye,
   AlertCircle, Circle, Timer, CheckCircle2, XCircle, Bike,
   Search, ArrowDownUp, ChevronDown, Check, Wallet, Package, Truck,
-  Loader2, ChefHat, Navigation,
+  Loader2, ChefHat, Navigation, Store,
 } from "lucide-vue-next";
 
 const target = ref(null);
@@ -866,31 +885,11 @@ const updateOrderStatus = async (status) => {
 };
 
 const openModal = async (order) => {
-  try {
-    if (order.newOrder) {
-      const response = await orderApi.getById(order.id);
-      selectedOrder.value = {
-        ...response.data,
-        user: {
-          ...response.data.user,
-          household: {
-            ...response.data.user?.household,
-            town: {
-              ...response.data.user?.household?.town,
-            },
-          },
-        },
-      };
-    } else {
-      selectedOrder.value = { ...order };
-    }
-    isModalOpen.value = true;
-    assignRiderId.value = selectedOrder.value.rider_id || "";
-    await loadRiders();
-  } catch (err) {
-    console.error("Error fetching order details:", err);
-    toast.error("Failed to load order details");
-  }
+  // Live orders arrive with the same full details as the rest of the list.
+  selectedOrder.value = { ...order };
+  assignRiderId.value = order.rider_id || "";
+  isModalOpen.value = true;
+  await loadRiders();
 };
 
 const loadRiders = async () => {
@@ -955,6 +954,26 @@ const sendOrderToPlatform = async () => {
     toast.error(err.response?.data?.message || "Failed to send order to platform riders");
   } finally {
     sendingToPlatform.value = false;
+  }
+};
+
+// The shop delivers the order itself: straight to "on the way", no rider.
+const selfDelivering = ref(false);
+const deliverMyself = async () => {
+  const id = selectedOrder.value?.id;
+  if (!id) return;
+  selfDelivering.value = true;
+  try {
+    await orderApi.selfDeliver(id);
+    const patch = { status: "out_for_delivery", delivery_mode: "restaurant" };
+    ordersList.value = ordersList.value.map((o) => (o.id === id ? { ...o, ...patch } : o));
+    if (selectedOrder.value?.id === id) selectedOrder.value = { ...selectedOrder.value, ...patch };
+    resolveRiderCancel(id, "reassigned");
+    toast.success("On the way. Mark it delivered when the customer has it.");
+  } catch (err) {
+    toast.error(err.response?.data?.message || "Failed to update the order");
+  } finally {
+    selfDelivering.value = false;
   }
 };
 

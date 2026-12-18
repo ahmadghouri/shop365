@@ -20,6 +20,8 @@ import {
     type CheckoutVendor,
     type PaymentId,
 } from '@/components/checkout/CheckoutSections';
+import { VoucherSection, useCheckoutVoucher } from '@/components/checkout/VoucherSection';
+import { useKeyboardAwareScroll } from '@/lib/useKeyboardAwareScroll';
 import { useAddresses } from '@/api/addresses/useAddressQueries';
 import type { Address } from '@/api/addresses/address.service';
 import { useMonthlyGrocerySummary } from '@/api/monthly-grocery/useMonthlyGroceryQueries';
@@ -50,6 +52,8 @@ export function MonthlyPackageCheckoutPage({ card, onBack, onViewOrders, onDone 
     const [addressId, setAddressId] = useState('');
     const [payment, setPayment] = useState<PaymentId>('cod');
     const proof = usePaymentProof();
+    // Keep the voucher code box above the keyboard.
+    const { keyboard, scrollProps } = useKeyboardAwareScroll();
     const [placing, setPlacing] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
     const [showAddAddress, setShowAddAddress] = useState(false);
@@ -74,7 +78,8 @@ export function MonthlyPackageCheckoutPage({ card, onBack, onViewOrders, onDone 
     }));
     const subtotal = summary?.subtotal ?? 0;
     const delivery = summary?.delivery ?? 0;
-    const total = summary?.total ?? subtotal + delivery;
+    const voucher = useCheckoutVoucher(vendors);
+    const total = (summary?.total ?? subtotal + delivery) - voucher.discount;
     const canPlace = !!addressId && !!items.length && !vendors.some(isBelowMinimum) && paymentReady(payment, proof) && !summaryLoading;
 
     const handlePlaceOrder = async () => {
@@ -88,10 +93,14 @@ export function MonthlyPackageCheckoutPage({ card, onBack, onViewOrders, onDone 
                 address_id: addressId,
                 payment_method: payment,
                 payment_screenshot: payment === 'cod' ? undefined : proof.url,
+                voucher_code: voucher.code,
             });
             queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['myVouchers'] });
             setShowSuccess(true);
         } catch (err: any) {
+            // The voucher may have expired or been used meanwhile: show the current list.
+            if (voucher.code) voucher.refresh();
             Alert.alert('Could not place order', err?.response?.data?.message || err?.message || 'Please try again.');
         } finally {
             setPlacing(false);
@@ -104,9 +113,10 @@ export function MonthlyPackageCheckoutPage({ card, onBack, onViewOrders, onDone 
                 <PageHeader title="Checkout" subtitle={`Monthly package · ${card.name}`} onBack={onBack} />
 
                 <ScrollView
+                    {...scrollProps}
                     className="flex-1"
                     showsVerticalScrollIndicator={false}
-                    contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 18 }}
+                    contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24 + keyboard, gap: 18 }}
                 >
                     <CheckoutBanner
                         Icon={Package}
@@ -122,7 +132,8 @@ export function MonthlyPackageCheckoutPage({ card, onBack, onViewOrders, onDone 
                     />
                     <ShopsSection vendors={vendors} loading={summaryLoading} />
                     <PaymentSection value={payment} onChange={setPayment} proof={proof} />
-                    <BillSection subtotal={subtotal} delivery={delivery} total={total} />
+                    <VoucherSection voucher={voucher} />
+                    <BillSection subtotal={subtotal} delivery={delivery} discount={voucher.discount} total={total} />
                 </ScrollView>
 
                 <PlaceOrderBar total={total} enabled={canPlace} placing={placing} onPress={handlePlaceOrder} />

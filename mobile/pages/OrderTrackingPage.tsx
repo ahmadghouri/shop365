@@ -20,6 +20,7 @@ import { TrackingBackButton } from '@/components/orders/tracking/TrackingBackBut
 import { ReviewPrompt } from '@/components/orders/tracking/ReviewPrompt';
 import { useOrderReview } from '@/components/orders/tracking/useOrderReview';
 import { ReviewModal } from '@/components/orders/ReviewModal';
+import { InviteCard } from '@/components/referrals/InviteCard';
 import { formatTime, timelineStepToStage } from '@/components/orders/tracking/trackingConstants';
 
 type Props = {
@@ -92,7 +93,7 @@ export function OrderTrackingPage({ orderId, initialOrder, onBack }: Props) {
         destinationCoord,
     );
     const riderOnTheWay =
-        !delivered && !cancelled && (status === 'out_for_delivery' || liveRider.gotLive);
+        !!order?.rider && !delivered && !cancelled && (status === 'out_for_delivery' || liveRider.gotLive);
 
     // First live point arrived before the screen saw the new status → refresh
     // so the stepper and ETA catch up.
@@ -299,6 +300,8 @@ export function OrderTrackingPage({ orderId, initialOrder, onBack }: Props) {
                             onPress={review.openReview}
                         />
                     ) : null}
+
+                    {delivered ? <InviteCard /> : null}
                 </SafeAreaView>
             </Animated.View>
 

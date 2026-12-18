@@ -40,6 +40,7 @@ app.use('/api', require('./modules/households/household.routes'));
 app.use('/api', require('./modules/complaints/complaint.routes'));
 app.use('/api', require('./modules/reviews/review.routes'));
 app.use('/api', require('./modules/vouchers/voucher.routes'));
+app.use('/api', require('./modules/referrals/referral.routes'));
 app.use('/api', require('./modules/header-images/header-image.routes'));
 app.use('/api', require('./modules/perscriptions/perscription.routes'));
 app.use('/api', require('./modules/grocery-products/grocery-product.routes'));

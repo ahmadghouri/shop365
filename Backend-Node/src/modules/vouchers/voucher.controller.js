@@ -1,7 +1,9 @@
 const Voucher = require('./voucher.model');
 const Cart = require('../cart/cart.model');
-const Order = require('../orders/order.model');
+const VoucherUsage = require('./voucher-usage.model');
 const { successResponse } = require('../../utils/api-response');
+const { resolveOptions, unitPrice } = require('../orders/pricing');
+const { priceVoucher } = require('./voucher.service');
 
 async function store(req, res, next) {
   try {
@@ -10,61 +12,59 @@ async function store(req, res, next) {
   } catch (error) { next(error); }
 }
 
+/** Usable referral vouchers of the logged-in customer, the soonest to expire first. */
+async function myVouchers(req, res, next) {
+  try {
+    const vouchers = await Voucher.find({
+      user_id: req.user._id,
+      is_used: false,
+      deleted_at: null,
+      expiry_date: { $gt: new Date() },
+    }).sort({ expiry_date: 1 });
+    successResponse(res, vouchers, 'Vouchers retrieved successfully');
+  } catch (error) { next(error); }
+}
+
+/** Preview of a voucher on the cart, priced exactly like the order will be. */
 async function applyVoucher(req, res, next) {
   try {
-    const voucherCode = (req.body.voucher_code || '').toLowerCase();
-    const voucher = await Voucher.findOne({ code: voucherCode });
+    const userId = req.user._id;
+    const code = String(req.body.voucher_code || '').trim().toLowerCase();
+    const voucher = await Voucher.findOne({ code, deleted_at: null });
     if (!voucher) return res.status(400).json({ message: 'Invalid voucher code' });
     if (voucher.expiry_date && new Date(voucher.expiry_date) < new Date()) {
       return res.status(400).json({ message: 'Voucher has expired' });
     }
-    const user = req.user;
-    const voucherUsed = await Order.findOne({ user_id: user._id, voucher_id: voucher._id });
-    if (voucherUsed) return res.status(400).json({ message: 'Voucher already used' });
-    const cartItems = await Cart.find({ user_id: user._id }).populate({ path: 'product_id' });
-    if (!cartItems.length) return res.status(400).json({ message: 'Your cart is empty' });
-    const activeProducts = cartItems.filter(i => i.product_id && i.product_id.status === 1);
-    const inactiveProducts = cartItems.filter(i => i.product_id && (i.product_id.status === 0 || i.product_id.status === false));
-    const totalActivePrice = activeProducts.reduce((sum, i) => sum + ((i.product_id.final_price || i.product_id.price) * i.quantity), 0);
-    const totalInActivePrice = inactiveProducts.reduce((sum, i) => sum + ((i.product_id.final_price || i.product_id.price) * i.quantity), 0);
-    if (totalActivePrice < voucher.min_purchase_amount) {
-      const remainingAmount = voucher.min_purchase_amount - totalActivePrice;
-      const inactiveNames = inactiveProducts.map(i => i.product_id.title).join(', ');
-      return res.status(400).json({
-        message: 'Voucher cannot be applied yet. Due to: ' + inactiveNames + ' Buy products of worth more than : ' + totalInActivePrice,
-        remaining_amount: remainingAmount,
-        inactive_products: inactiveNames,
-        action_required: 'Add products worth ' + remainingAmount + ' more to apply the voucher.',
-      });
+    if (await VoucherUsage.exists({ voucher_id: voucher._id, user_id: userId })) {
+      return res.status(400).json({ message: 'Voucher already used' });
     }
-    const ordersByBusiness = {};
-    activeProducts.forEach(i => {
-      const bid = (i.product_id.business_id || '').toString();
-      if (!ordersByBusiness[bid]) ordersByBusiness[bid] = [];
-      ordersByBusiness[bid].push(i);
-    });
-    const businessIds = Object.keys(ordersByBusiness);
-    if (businessIds.length > 1) {
-      return res.status(400).json({ message: 'Voucher can only be applied if all items belong to the same business' });
+
+    const excluded = new Set((req.body.excluded_business_ids || []).map(String));
+    const cartItems = await Cart.find({ user_id: userId }).populate({ path: 'product_id' });
+    const subtotals = {};
+    for (const item of cartItems) {
+      const shop = String(item.product_id?.business_id || '');
+      if (!shop || excluded.has(shop)) continue;
+      const options = resolveOptions(item.product_id, item.variant, item.extras);
+      subtotals[shop] = (subtotals[shop] || 0) + unitPrice(item.product_id, options) * item.quantity;
     }
-    if (voucher.business_id.toString() !== businessIds[0]) {
-      return res.status(400).json({ message: 'Voucher cannot be applied to the products in your cart' });
-    }
-    const discountedPrice = totalActivePrice - voucher.discount_amount;
-    const inactiveNames = inactiveProducts.map(i => i.product_id.title).join(', ');
+    if (!Object.keys(subtotals).length) return res.status(400).json({ message: 'Your cart is empty' });
+
+    const { discount } = priceVoucher(voucher, userId, subtotals);
+    const total = Object.values(subtotals).reduce((sum, n) => sum + n, 0);
     res.json({
-      message: inactiveNames ? 'Voucher applied successfully but not on these products:' + inactiveNames : 'Voucher applied successfully.',
-      discount: voucher.discount_amount,
-      cart_total: totalActivePrice,
-      final_price: discountedPrice,
-      inactive_products: inactiveNames ? 'Voucher not applied to the following inactive products: ' + inactiveNames : null,
+      message: 'Voucher applied successfully.',
+      discount,
+      cart_total: total,
+      final_price: total - discount,
+      inactive_products: null,
     });
   } catch (error) { next(error); }
 }
 
 async function getVoucher(req, res, next) {
   try {
-    const vouchers = await Voucher.find().populate('business_id', 'name').sort({ createdAt: -1 });
+    const vouchers = await Voucher.find({ user_id: null }).populate('business_id', 'name').sort({ createdAt: -1 });
     successResponse(res, vouchers, 'Vouchers retrieved successfully');
   } catch (error) { next(error); }
 }
@@ -80,13 +80,17 @@ async function deleteVoucher(req, res, next) {
 
 async function verifyCode(req, res, next) {
   try {
-    const voucher = await Voucher.findOne({ code: req.params.code.toLowerCase() });
-    if (!voucher) return res.status(404).json({ status: false, message: 'Invalid voucher code' });
+    const voucher = await Voucher.findOne({ code: req.params.code.trim().toLowerCase(), deleted_at: null });
+    const notMine = voucher?.user_id && (String(voucher.user_id) !== String(req.user._id) || voucher.is_used);
+    if (!voucher || notMine) return res.status(404).json({ status: false, message: 'Invalid voucher code' });
     if (voucher.expiry_date && new Date(voucher.expiry_date) < new Date()) {
       return res.status(400).json({ status: false, message: 'Voucher has expired' });
+    }
+    if (await VoucherUsage.exists({ voucher_id: voucher._id, user_id: req.user._id })) {
+      return res.status(400).json({ status: false, message: 'Voucher already used' });
     }
     res.json({ status: true, message: 'Voucher is valid', data: { voucher } });
   } catch (error) { next(error); }
 }
 
-module.exports = { store, applyVoucher, getVoucher, deleteVoucher, verifyCode };
+module.exports = { store, myVouchers, applyVoucher, getVoucher, deleteVoucher, verifyCode };

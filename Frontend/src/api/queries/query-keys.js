@@ -45,6 +45,11 @@ export const QUERY_KEYS = {
   // Vouchers
   VOUCHERS: ["vouchers"],
 
+  // Referrals
+  ADMIN_REFERRALS: (params) => ["adminReferrals", params],
+  REFERRAL_SETTINGS: ["referralSettings"],
+  REFERRAL_CHECK: (code) => ["referralCheck", code],
+
   // Complaints
   COMPLAINTS: ["complaints"],
   RESTAURANT_COMPLAINTS: ["restaurantComplaints"],

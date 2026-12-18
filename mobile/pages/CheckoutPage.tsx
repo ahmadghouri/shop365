@@ -20,6 +20,8 @@ import {
     type CheckoutVendor,
     type PaymentId,
 } from '@/components/checkout/CheckoutSections';
+import { VoucherSection, useCheckoutVoucher } from '@/components/checkout/VoucherSection';
+import { useKeyboardAwareScroll } from '@/lib/useKeyboardAwareScroll';
 import { useAddresses } from '@/api/addresses/useAddressQueries';
 import { useCartStore } from '@/lib/cartStore';
 import { placeOrder } from '@/api/orders/order.service';
@@ -48,6 +50,8 @@ export function CheckoutPage({ onBack, onSuccess, excludeVendorIds = [] }: Check
 
     const [payment, setPayment] = useState<PaymentId>('cod');
     const proof = usePaymentProof();
+    // Keep the voucher code box above the keyboard.
+    const { keyboard, scrollProps } = useKeyboardAwareScroll();
     const [placing, setPlacing] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
     const [showAddressModal, setShowAddressModal] = useState(false);
@@ -66,7 +70,8 @@ export function CheckoutPage({ onBack, onSuccess, excludeVendorIds = [] }: Check
     const itemCount = orderItems.reduce((s, i) => s + i.quantity, 0);
     const subtotal = vendors.reduce((sum, v) => sum + v.subtotal, 0);
     const delivery = vendors.reduce((sum, v) => sum + v.deliveryFee, 0);
-    const total = subtotal + delivery;
+    const voucher = useCheckoutVoucher(vendors);
+    const total = subtotal - voucher.discount + delivery;
     const canPlace = !!selectedAddressId && vendors.length > 0 && !vendors.some(isBelowMinimum) && paymentReady(payment, proof);
 
     const handlePlaceOrder = async () => {
@@ -76,13 +81,17 @@ export function CheckoutPage({ onBack, onSuccess, excludeVendorIds = [] }: Check
                 address_id: selectedAddressId,
                 payment_method: payment,
                 payment_screenshot: payment === 'cod' ? undefined : proof.url,
+                voucher_code: voucher.code,
                 excluded_business_ids: excludeSet.size > 0 ? [...excludeSet] : undefined,
             });
             await loadCart();
             // Refresh the order history so the new order shows up immediately.
             queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['myVouchers'] });
             setShowSuccess(true);
         } catch (err: any) {
+            // The voucher may have expired or been used meanwhile: show the current list.
+            if (voucher.code) voucher.refresh();
             Alert.alert(
                 'Could not place order',
                 err?.response?.data?.message || err?.message || 'Please try again.'
@@ -102,9 +111,10 @@ export function CheckoutPage({ onBack, onSuccess, excludeVendorIds = [] }: Check
                 />
 
                 <ScrollView
+                    {...scrollProps}
                     className="flex-1"
                     showsVerticalScrollIndicator={false}
-                    contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 18 }}
+                    contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24 + keyboard, gap: 18 }}
                 >
                     <CheckoutBanner
                         Icon={ShoppingBag}
@@ -120,7 +130,8 @@ export function CheckoutPage({ onBack, onSuccess, excludeVendorIds = [] }: Check
                     />
                     <ShopsSection vendors={vendors} />
                     <PaymentSection value={payment} onChange={setPayment} proof={proof} />
-                    <BillSection subtotal={subtotal} delivery={delivery} total={total} />
+                    <VoucherSection voucher={voucher} />
+                    <BillSection subtotal={subtotal} delivery={delivery} discount={voucher.discount} total={total} />
                 </ScrollView>
 
                 <PlaceOrderBar total={total} enabled={canPlace} placing={placing} onPress={handlePlaceOrder} />

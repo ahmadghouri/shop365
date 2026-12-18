@@ -15,6 +15,8 @@ export type LoginPayload = {
 };
 
 export type RegisterPayload = {
+    /** Code of the friend who invited this customer. */
+    referral_code?: string;
     name?: string;
     phone_no: string;
     email?: string;

@@ -53,9 +53,9 @@ export function CategoryProviders({ categoryId, onProviderPress, onSeeAll }: Cat
 
     if (providers.length === 0) return null;
 
-    // The strip scrolls through every shop; "See all" opens them as a list.
+    // The strip shows the first few shops; "See all" opens the full list.
     const hasMore = !!onSeeAll && providers.length > SEE_ALL_FROM;
-    const shown = providers;
+    const shown = hasMore ? providers.slice(0, SEE_ALL_FROM) : providers;
 
     return (
         <View className={`${isSmall ? 'px-3' : 'px-5'} mt-2 pb-3`}>
@@ -88,13 +88,13 @@ export function CategoryProviders({ categoryId, onProviderPress, onSeeAll }: Cat
                                 }
                             >
                                 <View
-                                    className="bg-yellow-50 rounded-full items-center justify-center border border-yellow-200 overflow-hidden"
+                                    className="bg-yellow-50 rounded-2xl items-center justify-center border border-yellow-200 overflow-hidden"
                                     style={{ width: avatar, height: avatar }}
                                 >
                                     {logo ? (
                                         <Image
                                             source={{ uri: logo }}
-                                            style={{ width: avatar, height: avatar, borderRadius: avatar / 2 }}
+                                            style={{ width: avatar, height: avatar }}
                                             resizeMode="cover"
                                         />
                                     ) : (
@@ -113,7 +113,7 @@ export function CategoryProviders({ categoryId, onProviderPress, onSeeAll }: Cat
                     {hasMore ? (
                         <Pressable className="items-center" style={{ width: itemWidth }} onPress={onSeeAll}>
                             <View
-                                className="items-center justify-center rounded-full border border-dashed border-amber-400 bg-amber-50"
+                                className="items-center justify-center rounded-2xl border border-dashed border-amber-400 bg-amber-50"
                                 style={{ width: avatar, height: avatar }}
                             >
                                 <LayoutGrid size={isTiny ? 18 : 22} color="#b77900" />

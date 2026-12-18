@@ -1,6 +1,6 @@
 # ═══════════════════════════════════════════════════════════════════════════════
 #  services-project — root .gitignore
-#  Covers: Laravel (Backend-Apis), Node.js (Backend-Node), Vue (Frontend),
+#  Covers: Node.js (Backend-Node), Vue (Frontend),
 #          React Native / Expo (mobile)
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -55,23 +55,6 @@ web-build/
 tmp/
 temp/
 *.tsbuildinfo
-
-# ══════════════════════════════════════════════════════════════════════════════
-#  LARAVEL  (Backend/Backend-Apis)
-# ══════════════════════════════════════════════════════════════════════════════
-Backend/Backend-Apis/vendor/
-Backend/Backend-Apis/.env
-Backend/Backend-Apis/storage/logs/*.log
-Backend/Backend-Apis/storage/framework/cache/
-Backend/Backend-Apis/storage/framework/sessions/
-Backend/Backend-Apis/storage/framework/views/
-Backend/Backend-Apis/storage/app/public/
-Backend/Backend-Apis/bootstrap/cache/*.php
-Backend/Backend-Apis/public/storage
-Backend/Backend-Apis/public/hot
-Backend/Backend-Apis/.phpunit.result.cache
-Backend/Backend-Apis/coverage/
-Backend/Backend-Apis/node_modules/
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  NODE BACKEND  (Backend-Node)

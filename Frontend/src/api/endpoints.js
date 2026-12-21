@@ -62,7 +62,7 @@ export const ENDPOINTS = {
   ADMIN_VENDORS: "/admin/vendors",
   ADMIN_UPDATE_ADMIN: (id) => `/admin/admins/${id}`,
   ADMIN_BUSINESS_ORDERS: (id) => `/admin/business-orders/${id}`,
-  ADMIN_GROCERY_USERS: (id) => `/admin/grocery/${id}`,
+  ADMIN_GROCERY_USERS: "/admin/grocery-users",
   ADMIN_BUSINESS_STATS: "/admin/business-stats",
   ADMIN_CREATE_VOUCHER: "/admin/create-voucher",
   ADMIN_GET_VOUCHERS: "/admin/get-voucher",

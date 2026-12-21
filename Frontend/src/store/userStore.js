@@ -1,6 +1,5 @@
 import { defineStore } from "pinia";
 import { userApi } from "@/api/modules/user.api";
-import { businessApi } from "@/api/modules/business.api";
 import { orderApi } from "@/api/modules/order.api";
 import { queryClient } from "@/api/queries/query-client";
 
@@ -61,22 +60,12 @@ export const useUserStore = defineStore("user", {
       }
     },
 
-    async fetchUsers(groceryBusinessId) {
+    async fetchUsers() {
       this.loading = true;
       this.error = null;
       try {
-        let businessId = groceryBusinessId;
-        if (!businessId) {
-          const bizResponse = await businessApi.getAll();
-          const businesses = bizResponse.data.data || bizResponse.data;
-          const grocery = Array.isArray(businesses)
-            ? businesses.find((b) => b.type === "Grocery" || b.name === "Shop365 Mart")
-            : null;
-          businessId = grocery?.id || grocery?._id;
-        }
-        if (!businessId) { this.groceryUsers = []; return; }
-        const response = await orderApi.getGroceryUsers(businessId);
-        this.groceryUsers = response.data;
+        const response = await orderApi.getGroceryUsers();
+        this.groceryUsers = response.data.data;
       } catch (error) {
         this.error = error instanceof Error ? error.message : "An error occurred";
       } finally {

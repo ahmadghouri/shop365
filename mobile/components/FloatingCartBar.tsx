@@ -1,7 +1,9 @@
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef } from 'react';
+import { Animated, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { ShoppingCart } from 'lucide-react-native';
 import { GradientPill } from '@/components/reusable/GradientPill';
 import { useCartStore } from '@/lib/cartStore';
+import { isCartFlying, onCartLanded, setCartAnchor } from '@/lib/cartFly';
 
 type FloatingCartBarProps = {
     onPress: () => void;
@@ -20,6 +22,38 @@ export function FloatingCartBar({ onPress, bottom = 24 }: FloatingCartBarProps) 
     const isTinyScreen = width < 340;
     const isUltraTinyScreen = width < 320;
 
+    // Tell flying products where the cart icon is (edge padding + half the icon).
+    useEffect(() => {
+        setCartAnchor(
+            isUltraTinyScreen
+                ? { right: 32, bottom: bottom + 22 }
+                : isTinyScreen
+                    ? { right: 42, bottom: bottom + 26 }
+                    : isSmallScreen
+                        ? { right: 44, bottom: bottom + 28 }
+                        : { right: 52, bottom: bottom + 30 },
+        );
+    }, [bottom, isSmallScreen, isTinyScreen, isUltraTinyScreen]);
+
+    // Bounce when a product lands in the cart, or when the count goes up without one.
+    const scale = useRef(new Animated.Value(1)).current;
+    const bounce = useCallback(
+        (from: number) => {
+            scale.setValue(from);
+            Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 14, bounciness: 16 }).start();
+        },
+        [scale],
+    );
+    useEffect(() => onCartLanded(() => bounce(1.14)), [bounce]);
+    const previousCount = useRef(itemCount);
+    useEffect(() => {
+        const before = previousCount.current;
+        previousCount.current = itemCount;
+        if (itemCount <= before) return;
+        if (before === 0) bounce(0.4); // the bar just appeared
+        else if (!isCartFlying()) bounce(1.14);
+    }, [itemCount, bounce]);
+
     if (itemCount === 0) return null;
 
     const paddingX = isUltraTinyScreen ? 'px-2.5' : isSmallScreen ? 'px-4' : 'px-5';
@@ -37,30 +71,32 @@ export function FloatingCartBar({ onPress, bottom = 24 }: FloatingCartBarProps) 
             className={`absolute left-0 right-0 z-50 items-end ${paddingX}`}
             style={{ bottom }}
         >
-            <View className="overflow-hidden rounded-full shadow-xl">
-                <GradientPill className="rounded-full">
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Open cart with ${itemCount} items`}
-                        className={`flex-row items-center ${innerPaddingPy} ${innerPaddingPl} ${innerPaddingPr} active:opacity-90`}
-                        onPress={onPress}
-                    >
-                        <Text
-                            className={`${textMarginR} ${textSize} font-lufga-bold`}
-                            style={{ color: '#171717' }}
+            <Animated.View style={{ transform: [{ scale }] }}>
+                <View className="overflow-hidden rounded-full shadow-xl">
+                    <GradientPill className="rounded-full">
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Open cart with ${itemCount} items`}
+                            className={`flex-row items-center ${innerPaddingPy} ${innerPaddingPl} ${innerPaddingPr} active:opacity-90`}
+                            onPress={onPress}
                         >
-                            {itemCount} {itemCount === 1 ? 'item' : 'items'} · Rs{' '}
-                            {subtotal.toLocaleString()}
-                        </Text>
-                        <View
-                            className={`${cartIconBox} items-center justify-center rounded-full`}
-                            style={{ backgroundColor: '#171717' }}
-                        >
-                            <ShoppingCart size={cartIconSize} color="#FCD34D" strokeWidth={2.5} />
-                        </View>
-                    </Pressable>
-                </GradientPill>
-            </View>
+                            <Text
+                                className={`${textMarginR} ${textSize} font-lufga-bold`}
+                                style={{ color: '#171717' }}
+                            >
+                                {itemCount} {itemCount === 1 ? 'item' : 'items'} · Rs{' '}
+                                {subtotal.toLocaleString()}
+                            </Text>
+                            <View
+                                className={`${cartIconBox} items-center justify-center rounded-full`}
+                                style={{ backgroundColor: '#171717' }}
+                            >
+                                <ShoppingCart size={cartIconSize} color="#FCD34D" strokeWidth={2.5} />
+                            </View>
+                        </Pressable>
+                    </GradientPill>
+                </View>
+            </Animated.View>
         </View>
     );
 }

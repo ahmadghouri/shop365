@@ -9,6 +9,7 @@ import {
     Text,
     TextInput,
     View,
+    useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, {
@@ -22,6 +23,9 @@ import MapView, {
 import * as Location from 'expo-location';
 import { ArrowLeft, Check, Layers, LocateFixed, MapPin, Search, X } from 'lucide-react-native';
 import { useAuthStore } from '@/lib/authStore';
+import { DEFAULT_LOCATION } from '@/lib/defaultLocation';
+import { useKeyboardHeight } from '@/lib/useKeyboardHeight';
+import { MapCenterPin } from '@/components/MapCenterPin';
 import { useUpdateLocationMutation } from '@/api/users/useUpdateLocationMutation';
 import type { UserLocationPayload } from '@/api/users/user.types';
 import { GradientPill } from '@/components/reusable/GradientPill';
@@ -50,7 +54,6 @@ type Suggestion = {
     coordinate?: LatLng;
 };
 
-const DEFAULT_CENTER: [number, number] = [33.6844, 73.0479]; // Islamabad [lat, lng]
 const DEFAULT_DELTA = 0.01;
 
 // Google's "dark" look is a custom style on the standard map.
@@ -123,8 +126,8 @@ async function reverseGeocode(lng: number, lat: number): Promise<Location.Locati
 
 function buildAddress(result: Location.LocationGeocodedAddress | null): string {
     const street = result?.street || result?.name || '';
-    const area = result?.district || result?.subregion || result?.region || '';
-    const city = result?.city || result?.region || '';
+    const area = result?.district || '';
+    const city = result?.city || result?.subregion || result?.region || '';
     return [...new Set([street, area, city].filter(Boolean))].join(', ') || 'Selected location';
 }
 
@@ -189,6 +192,31 @@ async function placeDetails(
     }
 }
 
+/** Name of the Google place right under the pin, or '' when there is none. */
+async function nearbyPlaceName(at: LatLng, radius: number): Promise<string> {
+    if (!GOOGLE_MAPS_KEY) return '';
+    try {
+        const response = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': GOOGLE_MAPS_KEY,
+                'X-Goog-FieldMask': 'places.displayName',
+            },
+            body: JSON.stringify({
+                maxResultCount: 1,
+                rankPreference: 'DISTANCE',
+                locationRestriction: { circle: { center: at, radius } },
+            }),
+        });
+        if (!response.ok) return '';
+        const data = await response.json();
+        return data?.places?.[0]?.displayName?.text ?? '';
+    } catch {
+        return '';
+    }
+}
+
 // Rough bounding box of Pakistan, used to drop device-geocoder results abroad.
 const isInPakistan = (lat: number, lng: number) =>
     lat >= 23.5 && lat <= 37.2 && lng >= 60.8 && lng <= 77.9;
@@ -215,6 +243,10 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
     const user = useAuthStore((state) => state.user);
     const updateLocation = useUpdateLocationMutation();
     const insets = useSafeAreaInsets();
+    const { height: windowHeight } = useWindowDimensions();
+    // Android does not resize this popup for the keyboard, so lift things ourselves.
+    const keyboard = useKeyboardHeight();
+    const [sheetHeight, setSheetHeight] = useState(0);
 
     const mapRef = useRef<MapView>(null);
     const geocodeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -228,7 +260,7 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
         ? [initialLocation.latitude, initialLocation.longitude]
         : savedLat !== undefined && savedLng !== undefined
             ? [savedLat, savedLng]
-            : DEFAULT_CENTER;
+            : [DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude];
 
     const [center, setCenter] = useState<[number, number]>(initialCenter);
     const [address, setAddress] = useState('');
@@ -239,6 +271,10 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
     const [showMapTypes, setShowMapTypes] = useState(false);
     // Name of a tapped/searched place, kept while the pin stays on it.
     const [placeName, setPlaceName] = useState('');
+    // Place under the pin when the map was moved by hand: a landmark, not the address itself.
+    const [nearName, setNearName] = useState('');
+    const [moving, setMoving] = useState(false);
+    const resolveSeq = useRef(0);
     const tappedPoi = useRef<{ coordinate: LatLng; name: string } | null>(null);
 
     const [query, setQuery] = useState('');
@@ -246,16 +282,18 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
     const [searching, setSearching] = useState(false);
     const [noResults, setNoResults] = useState(false);
 
-    const resolveAt = useCallback(async (lng: number, lat: number) => {
+    const resolveAt = useCallback(async (lng: number, lat: number, radius = 20) => {
+        // Only the newest request may write: a slow old one must not win.
+        const seq = ++resolveSeq.current;
         setResolving(true);
-        try {
-            const result = await reverseGeocode(lng, lat);
-            setAddress(buildAddress(result));
-        } catch {
-            setAddress('Selected location');
-        } finally {
-            setResolving(false);
-        }
+        const [result, near] = await Promise.all([
+            reverseGeocode(lng, lat),
+            tappedPoi.current ? '' : nearbyPlaceName({ latitude: lat, longitude: lng }, radius),
+        ]);
+        if (seq !== resolveSeq.current) return;
+        setAddress(buildAddress(result));
+        setNearName(near);
+        setResolving(false);
     }, []);
 
     useEffect(() => {
@@ -263,6 +301,8 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
             const [lat, lng] = initialCenter;
             setCenter(initialCenter);
             setPlaceName('');
+            setNearName('');
+            setMoving(false);
             tappedPoi.current = null;
             setQuery('');
             setSuggestions([]);
@@ -282,6 +322,7 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
     const focusOn = (coordinate: LatLng, name: string) => {
         tappedPoi.current = name ? { coordinate, name } : null;
         setPlaceName(name);
+        setNearName('');
         mapRef.current?.animateToRegion(
             { ...coordinate, latitudeDelta: DEFAULT_DELTA, longitudeDelta: DEFAULT_DELTA },
             500,
@@ -372,24 +413,35 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
         setSuggestions([]);
         tappedPoi.current = { coordinate, name: cleanName };
         setPlaceName(cleanName);
+        setNearName('');
+        setQuery('');
         mapRef.current?.animateCamera({ center: coordinate }, { duration: 400 });
     };
 
-    const handleRegionChangeComplete = (region: Region) => {
+    const handleRegionChangeComplete = (region: Region, details?: { isGesture?: boolean }) => {
+        setMoving(false);
         const poi = tappedPoi.current;
         const stillOnPoi =
             poi &&
             Math.abs(poi.coordinate.latitude - region.latitude) < 0.0002 &&
             Math.abs(poi.coordinate.longitude - region.longitude) < 0.0002;
-        if (!stillOnPoi) {
+        // Not a finger: just a stop on the way of our own animation to the place.
+        const onTheWay = !!poi && details?.isGesture === false;
+        if (!stillOnPoi && !onTheWay) {
+            // Moved away by hand, so the searched name no longer applies.
+            if (poi) setQuery('');
             tappedPoi.current = null;
             setPlaceName('');
         }
+        setNearName('');
+        setResolving(true);
         setCenter([region.latitude, region.longitude]);
         if (geocodeTimer.current) clearTimeout(geocodeTimer.current);
+        // Zoomed out, the pin is less exact, so look a little further around it.
+        const radius = Math.min(35, Math.max(15, region.latitudeDelta * 1500));
         geocodeTimer.current = setTimeout(() => {
-            resolveAt(region.longitude, region.latitude);
-        }, 400);
+            resolveAt(region.longitude, region.latitude, radius);
+        }, 600);
     };
 
     const changeMapType = (type: MapType) => {
@@ -428,8 +480,9 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
             const area = result?.district || result?.subregion || result?.region || '';
             const city = result?.city || result?.region || '';
             const baseAddress = buildAddress(result);
+            const landmark = placeName || (nearName ? `Near ${nearName}` : '');
             const addressText =
-                placeName && !baseAddress.startsWith(placeName) ? `${placeName}, ${baseAddress}` : baseAddress;
+                landmark && !baseAddress.startsWith(landmark) ? `${landmark}, ${baseAddress}` : baseAddress;
 
             const payload: UserLocationPayload = {
                 address: addressText,
@@ -457,6 +510,15 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
     };
 
     const showDropdown = suggestions.length > 0 || noResults;
+    const headline = placeName || (nearName ? `Near ${nearName}` : '');
+
+    const topBarBottom = insets.top + 12 + 48;
+    // With the keyboard up, slide the map so the pin stays in the free space.
+    const mapShift = keyboard ? Math.max(0, (keyboard + sheetHeight - topBarBottom) / 2) : 0;
+    const dropdownMaxHeight = Math.min(
+        320,
+        Math.max(120, windowHeight - keyboard - sheetHeight - topBarBottom - 20),
+    );
 
     return (
         <Modal
@@ -468,29 +530,29 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
             onRequestClose={onClose}
         >
             <View className="flex-1 bg-slate-100">
-                <MapView
-                    ref={mapRef}
-                    provider={PROVIDER_GOOGLE}
-                    style={{ flex: 1 }}
-                    initialRegion={{
-                        latitude: initialCenter[0],
-                        longitude: initialCenter[1],
-                        latitudeDelta: DEFAULT_DELTA,
-                        longitudeDelta: DEFAULT_DELTA,
-                    }}
-                    mapType={GOOGLE_MAP_TYPE[mapType]}
-                    customMapStyle={mapType === 'dark' ? DARK_MAP_STYLE : []}
-                    showsUserLocation
-                    showsMyLocationButton={false}
-                    toolbarEnabled={false}
-                    onRegionChangeComplete={handleRegionChangeComplete}
-                    onPress={handleMapPress}
-                    onPoiClick={handlePoiClick}
-                />
+                <View style={{ position: 'absolute', left: 0, right: 0, top: -mapShift, bottom: mapShift }}>
+                    <MapView
+                        ref={mapRef}
+                        provider={PROVIDER_GOOGLE}
+                        style={{ flex: 1 }}
+                        initialRegion={{
+                            latitude: initialCenter[0],
+                            longitude: initialCenter[1],
+                            latitudeDelta: DEFAULT_DELTA,
+                            longitudeDelta: DEFAULT_DELTA,
+                        }}
+                        mapType={GOOGLE_MAP_TYPE[mapType]}
+                        customMapStyle={mapType === 'dark' ? DARK_MAP_STYLE : []}
+                        showsUserLocation
+                        showsMyLocationButton={false}
+                        toolbarEnabled={false}
+                        onRegionChangeStart={() => setMoving(true)}
+                        onRegionChangeComplete={handleRegionChangeComplete}
+                        onPress={handleMapPress}
+                        onPoiClick={handlePoiClick}
+                    />
 
-                {/* Center pin */}
-                <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
-                    <MapPin size={40} color="#EAB308" fill="#EAB308" />
+                    <MapCenterPin moving={moving} />
                 </View>
 
                 {/* Top bar: back, search, map type */}
@@ -540,7 +602,10 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
 
                     {/* Search results */}
                     {showDropdown && (
-                        <View className="mt-2 max-h-80 overflow-hidden rounded-3xl bg-white shadow-lg">
+                        <View
+                            className="mt-2 overflow-hidden rounded-3xl bg-white shadow-lg"
+                            style={{ maxHeight: dropdownMaxHeight }}
+                        >
                             {noResults ? (
                                 <Text className="px-5 py-4 font-lufga text-slate-500">
                                     No places found. Try another name, or tap the map.
@@ -598,36 +663,41 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
                 </View>
 
                 {/* Locate me */}
-                <Pressable
-                    className="absolute bottom-52 right-4 z-10 h-11 w-11 items-center justify-center rounded-full bg-white shadow-md active:opacity-70"
-                    style={{ marginBottom: insets.bottom }}
-                    disabled={locating}
-                    onPress={handleLocateMe}
-                >
-                    {locating ? (
-                        <ActivityIndicator size="small" color="#171717" />
-                    ) : (
-                        <LocateFixed size={20} color="#171717" />
-                    )}
-                </Pressable>
+                {showDropdown ? null : (
+                    <Pressable
+                        className="absolute right-4 z-10 h-11 w-11 items-center justify-center rounded-full bg-white shadow-md active:opacity-70"
+                        style={{ bottom: keyboard + sheetHeight + 16 }}
+                        disabled={locating}
+                        onPress={handleLocateMe}
+                    >
+                        {locating ? (
+                            <ActivityIndicator size="small" color="#171717" />
+                        ) : (
+                            <LocateFixed size={20} color="#171717" />
+                        )}
+                    </Pressable>
+                )}
 
                 {/* Bottom sheet */}
                 <View
-                    className="absolute bottom-0 left-0 right-0 rounded-t-[28px] bg-white p-5 shadow-lg shadow-slate-300"
-                    style={{ paddingBottom: insets.bottom + 20 }}
+                    onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height)}
+                    className="absolute left-0 right-0 rounded-t-[28px] bg-white p-5 shadow-lg shadow-slate-300"
+                    style={{ bottom: keyboard, paddingBottom: keyboard ? 14 : insets.bottom + 20 }}
                 >
-                    <Text className="mb-3 text-center text-xs font-lufga text-slate-400">
-                        Move the map, tap a place, or search above
-                    </Text>
+                    {keyboard ? null : (
+                        <Text className="mb-3 text-center text-xs font-lufga text-slate-400">
+                            Move the map, tap a place, or search above
+                        </Text>
+                    )}
                     <View className="flex-row items-center">
                         <View className="h-10 w-10 items-center justify-center rounded-2xl bg-amber-50">
                             <MapPin size={18} color="#b77900" />
                         </View>
                         <View className="ml-3 flex-1">
                             <Text className="text-xs font-lufga text-slate-400">Delivery Address</Text>
-                            {placeName ? (
+                            {headline ? (
                                 <Text className="mt-0.5 text-base font-lufga-bold text-slate-950" numberOfLines={1}>
-                                    {placeName}
+                                    {headline}
                                 </Text>
                             ) : null}
                             {resolving ? (
@@ -636,7 +706,7 @@ export function LocationPickerModal({ visible, onClose, onConfirm, initialLocati
                                 </Text>
                             ) : (
                                 <Text
-                                    className={`mt-0.5 ${placeName ? 'font-lufga text-slate-500' : 'font-lufga-semibold text-slate-950'}`}
+                                    className={`mt-0.5 ${headline ? 'font-lufga text-slate-500' : 'font-lufga-semibold text-slate-950'}`}
                                     numberOfLines={2}
                                 >
                                     {address}

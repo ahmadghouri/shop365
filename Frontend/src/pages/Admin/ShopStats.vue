@@ -54,7 +54,7 @@
           v-for="business in filteredBusinesses"
           :key="business.id"
           class="group cursor-pointer overflow-hidden transition-all duration-300 hover:shadow-md hover:-translate-y-0.5"
-          @click="showBusinessOrders(business.id)"
+          @click="showBusinessOrders(business)"
         >
           <CardHeader class="pb-3">
             <div class="flex items-center gap-3">
@@ -81,47 +81,7 @@
       </div>
     </template>
 
-    <Dialog v-model:open="showModal">
-      <DialogContent class="sm:max-w-4xl max-h-[80vh]">
-        <DialogHeader>
-          <DialogTitle>Today's Orders</DialogTitle>
-        </DialogHeader>
-        <ScrollArea class="h-[60vh]">
-          <div v-if="orderStore.adminOrders.length === 0" class="text-center py-12">
-            <PackageX class="w-16 h-16 mx-auto text-muted-foreground mb-4" />
-            <p class="text-muted-foreground">No orders found for this business.</p>
-          </div>
-          <div v-else class="space-y-4 pr-4">
-            <Card v-for="order in orderStore.adminOrders" :key="order.id">
-              <CardContent class="pt-6">
-                <div class="flex justify-between items-start mb-3">
-                  <div class="flex items-center gap-3">
-                    <span class="font-bold text-lg">Order #{{ order.id }}</span>
-                    <StatusBadge :status="order.status" />
-                  </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm mb-4">
-                  <p><span class="font-medium text-muted-foreground">Total:</span> PKR {{ order.total_price.toLocaleString() }}</p>
-                  <p><span class="font-medium text-muted-foreground">Customer:</span> {{ order.user.name }}</p>
-                  <p><span class="font-medium text-muted-foreground">Contact:</span> {{ order.user.phone_no }}</p>
-                  <p class="text-muted-foreground">{{ new Date(order.created_at).toLocaleString() }}</p>
-                </div>
-                <div class="border-t pt-3">
-                  <p class="text-sm font-semibold mb-2">Order Items:</p>
-                  <div v-for="item in order.items" :key="item.id" class="flex justify-between text-sm py-1">
-                    <span>
-                      {{ item.product ? item.product.title : "Unknown Product" }}
-                      <span class="text-muted-foreground">x {{ item.quantity }}</span>
-                    </span>
-                    <span class="font-medium">PKR {{ item.price.toLocaleString() }}</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </ScrollArea>
-      </DialogContent>
-    </Dialog>
+    <ShopOrdersDialog v-model:open="showModal" :business="selectedBusiness" :filter="selectedFilter" />
   </div>
 </template>
 
@@ -130,23 +90,20 @@ import { businessApi } from "@/api/modules/business.api";
 import { ref, computed } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { QUERY_KEYS } from "@/api/queries/query-keys";
-import { useOrderStore } from "@/store/orderStore";
 import PageHeader from "@/components/dashboard/PageHeader.vue";
-import StatusBadge from "@/components/dashboard/StatusBadge.vue";
+import ShopOrdersDialog from "@/components/dashboard/ShopOrdersDialog.vue";
 import StatCard from "@/components/dashboard/StatCard.vue";
 import EmptyState from "@/components/dashboard/EmptyState.vue";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { ShoppingCart, DollarSign, PackageX, BarChart3, Store, TrendingUp, Search } from "lucide-vue-next";
+import { ShoppingCart, DollarSign, BarChart3, Store, TrendingUp, Search } from "lucide-vue-next";
 
 const selectedFilter = ref("all");
 const showModal = ref(false);
 const searchQuery = ref("");
-const orderStore = useOrderStore();
+const selectedBusiness = ref(null);
 
 const filters = [
   { value: "all", label: "All Time" },
@@ -186,16 +143,9 @@ const applyFilter = (filter) => {
   selectedFilter.value = filter;
 };
 
-const showBusinessOrders = async (businessId) => {
-  try {
-    await orderStore.getAdminOrders(businessId);
-    orderStore.adminOrders.sort(
-      (a, b) => new Date(b.created_at) - new Date(a.created_at)
-    );
-    showModal.value = true;
-  } catch (error) {
-    console.error("Error fetching business orders:", error);
-  }
+const showBusinessOrders = (business) => {
+  selectedBusiness.value = business;
+  showModal.value = true;
 };
 </script>
 

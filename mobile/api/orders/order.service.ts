@@ -56,6 +56,8 @@ export type Order = {
     /** ISO timestamp of when the order actually arrived. */
     delivered_at?: string | null;
     vendors?: string[];
+    /** Type of the (first) shop, e.g. "Grocery". Only on the list payload. */
+    business_type?: string | null;
     item_count?: number;
     items?: OrderItemDetail[];
     rider?: OrderRider | null;

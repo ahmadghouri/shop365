@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Review = require('./review.model');
 const Order = require('../orders/order.model');
 const OrderItem = require('../orders/order-item.model');
@@ -150,6 +151,36 @@ async function index(req, res, next) {
   } catch (error) { next(error); }
 }
 
+// Reviews shown on a product's page. Customers review whole orders, so these are
+// the reviews of orders that contained the product. Public: only the customer's
+// name goes out, and the review must come from the person who placed the order.
+async function productReviews(req, res, next) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
+    const orderIds = await OrderItem.distinct('order_id', { product_id: req.params.id });
+    const [result] = await Review.aggregate([
+      { $match: { order_id: { $in: orderIds } } },
+      { $lookup: { from: Order.collection.name, localField: 'order_id', foreignField: '_id', as: 'order' } },
+      { $match: { $expr: { $in: ['$user_id', '$order.user_id'] } } },
+      {
+        $facet: {
+          stats: [{ $group: { _id: null, average: { $avg: '$rating' }, total: { $sum: 1 } } }],
+          data: [
+            { $sort: { createdAt: -1, _id: -1 } },
+            { $limit: 50 },
+            { $project: { user_id: 1, rating: 1, comments: 1, reply: 1, createdAt: 1 } },
+          ],
+        },
+      },
+    ]);
+    await Review.populate(result.data, { path: 'user_id', select: 'name -_id' });
+    const { average = 0, total = 0 } = result.stats[0] || {};
+    res.json({ average, total, data: result.data });
+  } catch (error) { next(error); }
+}
+
 async function getReviews(req, res, next) {
   try {
     const businessId = req.user.business_id;
@@ -185,4 +216,4 @@ async function destroy(req, res, next) {
   } catch (error) { next(error); }
 }
 
-module.exports = { store, storeRiderReview, myReviews, index, getReviews, reply, destroy };
+module.exports = { store, storeRiderReview, myReviews, index, productReviews, getReviews, reply, destroy };

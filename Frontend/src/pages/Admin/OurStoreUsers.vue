@@ -64,7 +64,7 @@
               <CardTitle class="text-base">{{ user?.name || "Unknown User" }}</CardTitle>
               <CardDescription class="flex items-center gap-1">
                 <Hash class="h-3 w-3" />
-                {{ user?.id || "N/A" }}
+                {{ user?.id ? String(user.id).slice(-6).toUpperCase() : "N/A" }}
               </CardDescription>
             </div>
           </div>

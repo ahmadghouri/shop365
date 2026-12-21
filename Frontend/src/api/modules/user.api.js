@@ -12,7 +12,7 @@ export const userApi = {
   getById: (id) => http.get(ENDPOINTS.ADMIN_USER(id)),
   delete: (id) => http.delete(ENDPOINTS.ADMIN_USER(id)),
   getRecentUsers: () => http.get(ENDPOINTS.ADMIN_USERS_RECENT),
-  getGroceryUsers: (businessId) => http.get(ENDPOINTS.ADMIN_GROCERY_USERS(businessId)),
+  getGroceryUsers: () => http.get(ENDPOINTS.ADMIN_GROCERY_USERS),
 
   // Vendor management
   createAdmin: (data) => http.post(ENDPOINTS.ADMIN_CREATE_ADMIN, data),

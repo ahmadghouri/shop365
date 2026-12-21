@@ -7,7 +7,6 @@ export const useOrderStore = defineStore("order", {
   state: () => ({
     ordersList: [],
     businessId: "",
-    adminOrders: [],
     page: 1,
     isLoaded: false,
   }),
@@ -40,15 +39,6 @@ export const useOrderStore = defineStore("order", {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ORDERS });
       } catch (error) {
         console.error("Failed to update order status", error);
-        throw error;
-      }
-    },
-
-    async getAdminOrders(businessId) {
-      try {
-        const response = await orderApi.getBusinessOrders(businessId);
-        this.adminOrders = response.data.data.orders;
-      } catch (error) {
         throw error;
       }
     },

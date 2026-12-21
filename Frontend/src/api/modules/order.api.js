@@ -16,6 +16,6 @@ export const orderApi = {
   selfDeliver: (id) => http.put(ENDPOINTS.ORDER_SELF_DELIVER(id)),
 
   // Super admin
-  getBusinessOrders: (id) => http.get(ENDPOINTS.ADMIN_BUSINESS_ORDERS(id)),
-  getGroceryUsers: (id) => http.get(ENDPOINTS.ADMIN_GROCERY_USERS(id)),
+  getBusinessOrders: (id, params) => http.get(ENDPOINTS.ADMIN_BUSINESS_ORDERS(id), { params }),
+  getGroceryUsers: () => http.get(ENDPOINTS.ADMIN_GROCERY_USERS),
 };

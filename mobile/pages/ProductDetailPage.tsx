@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, Pressable, Image, Alert } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, ScrollView, Pressable, Image, Alert, type ViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronLeft } from 'lucide-react-native';
 import { AppBackground } from '@/components/AppBackground';
 import { GradientPill } from '@/components/reusable/GradientPill';
 import { QuantitySelector } from '@/components/reusable/QuantitySelector';
 import { ExtrasList, type Extra } from '@/components/product/ExtrasList';
+import { ProductReviews } from '@/components/product/ProductReviews';
 import { useCartStore } from '@/lib/cartStore';
+import { flyToCart } from '@/lib/cartFly';
 
 type Variant = {
     id: string;
@@ -54,7 +56,7 @@ export function ProductDetailPage({
     name = 'Cheese Beef Burger',
     store = '365 Fast Food',
     price = 390,
-    oldPrice = 475,
+    oldPrice,
     discountAmount = 0,
     discountType = 'percentage',
     description = 'A standard burger product description highlights a savory meat or plant patty, fresh crisp toppings, and a soft toasted bun.',
@@ -124,6 +126,7 @@ export function ProductDetailPage({
     };
 
     const addItem = useCartStore((state) => state.addItem);
+    const picture = useRef<ViewInstance>(null);
 
     const addCurrentSelection = () => {
         addItem({
@@ -142,6 +145,7 @@ export function ProductDetailPage({
     };
 
     const handleAddToCart = () => {
+        flyToCart(picture, source);
         addCurrentSelection();
         onAddToCart?.(payload);
     };
@@ -156,7 +160,7 @@ export function ProductDetailPage({
             <SafeAreaView className="flex-1" edges={['top', 'left', 'right']}>
                 <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
                     <View className="mx-4 mt-2 rounded-3xl bg-white/70 p-3">
-                        <View className="h-64 items-center justify-center overflow-hidden rounded-2xl bg-[#F0F0F0]">
+                        <View ref={picture} collapsable={false} className="h-64 items-center justify-center overflow-hidden rounded-2xl bg-[#F0F0F0]">
                             {source ? (
                                 <Image source={source} className="h-full w-full" resizeMode="center" />
                             ) : (
@@ -248,6 +252,8 @@ export function ProductDetailPage({
                             />
                         )}
                     </View>
+
+                    <ProductReviews key={productId} productId={productId} />
 
                     <View className="h-32" />
                 </ScrollView>

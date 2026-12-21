@@ -1,68 +1,101 @@
-import { Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Text, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { ACCENT, ACCENT_DARK, STAGES } from './trackingConstants';
 
-// A row of small dots between two stepper icons. Reached segments use the brand
-// accent, the rest are muted grey, matching the design.
-function DottedConnector({ active }: { active: boolean }) {
+const NODE = 38;
+const IDLE = '#E2E8F0';
+
+/** Soft ring that keeps spreading from the current step. */
+function Pulse() {
+    const progress = useRef(new Animated.Value(0)).current;
+    useEffect(() => {
+        const loop = Animated.loop(
+            Animated.timing(progress, { toValue: 1, duration: 1600, useNativeDriver: true }),
+        );
+        loop.start();
+        return () => loop.stop();
+    }, [progress]);
+
     return (
-        <View className="mx-1.5 flex-1 flex-row items-center justify-between">
-            {Array.from({ length: 7 }).map((_, i) => (
-                <View
-                    key={i}
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: active ? ACCENT : '#E2E8F0' }}
-                />
-            ))}
-        </View>
+        <Animated.View
+            pointerEvents="none"
+            style={{
+                position: 'absolute',
+                width: NODE,
+                height: NODE,
+                borderRadius: NODE / 2,
+                backgroundColor: ACCENT,
+                opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0] }),
+                transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) }],
+            }}
+        />
     );
 }
 
 type TrackingStepperProps = {
     currentStage: number;
-    cancelled: boolean;
+    /** When each stage was reached, e.g. "9:12 PM"; empty if not known. */
+    times: string[];
 };
 
-/** Condensed 4-stage delivery stepper shown in the tracking bottom sheet. */
-export function TrackingStepper({ currentStage, cancelled }: TrackingStepperProps) {
-    return (
-        <View className="mt-6 border-t border-b border-slate-100 py-6">
-            <View className="flex-row items-center justify-between">
-                {STAGES.map((stage, index) => {
-                    const done = !cancelled && index < currentStage;
-                    const active = !cancelled && index === currentStage;
-                    const reached = done || active;
-                    const StageIcon = stage.Icon;
-                    const isLast = index === STAGES.length - 1;
+/** Condensed 4-stage delivery progress shown in the tracking bottom sheet. */
+export function TrackingStepper({ currentStage, times }: TrackingStepperProps) {
+    const last = STAGES.length - 1;
 
-                    return (
-                        <View
-                            key={stage.key}
-                            className={`flex-row items-center ${isLast ? '' : 'flex-1'}`}
-                        >
-                            {isLast ? (
-                                // Delivered node: filled circle with a check
+    return (
+        <View className="mt-5 flex-row">
+            {STAGES.map(({ key, label, Icon }, index) => {
+                const delivered = currentStage === last;
+                const done = index < currentStage || delivered;
+                const active = index === currentStage && !delivered;
+                const line = (reached: boolean, hidden: boolean) => (
+                    <View
+                        className="h-1 flex-1 rounded-full"
+                        style={{ backgroundColor: hidden ? 'transparent' : reached ? ACCENT : IDLE }}
+                    />
+                );
+
+                return (
+                    <View key={key} className="flex-1 items-center">
+                        <View className="w-full flex-row items-center">
+                            {line(index <= currentStage, index === 0)}
+                            <View className="mx-1 items-center justify-center" style={{ width: NODE, height: NODE }}>
+                                {active ? <Pulse /> : null}
                                 <View
-                                    className={`h-10 w-10 items-center justify-center rounded-full ${reached ? 'bg-[#EAB308]' : 'bg-slate-100'}`}
+                                    className="items-center justify-center rounded-full"
+                                    style={{
+                                        width: NODE,
+                                        height: NODE,
+                                        backgroundColor: active
+                                            ? ACCENT_DARK
+                                            : done
+                                                ? index === last ? '#22C55E' : ACCENT
+                                                : '#F1F5F9',
+                                    }}
                                 >
-                                    <Check
-                                        size={18}
-                                        color={reached ? ACCENT_DARK : '#94A3B8'}
-                                        strokeWidth={3}
-                                    />
+                                    {done ? (
+                                        <Check size={18} color={index === last ? '#FFFFFF' : ACCENT_DARK} strokeWidth={3} />
+                                    ) : (
+                                        <Icon size={18} color={active ? '#FCD34D' : '#94A3B8'} strokeWidth={2.2} />
+                                    )}
                                 </View>
-                            ) : (
-                                <StageIcon
-                                    size={30}
-                                    color={reached ? ACCENT : '#CBD5E1'}
-                                    strokeWidth={2}
-                                />
-                            )}
-                            {!isLast && <DottedConnector active={done} />}
+                            </View>
+                            {line(index < currentStage, index === last)}
                         </View>
-                    );
-                })}
-            </View>
+
+                        <Text
+                            className={`mt-2 text-center text-[11px] ${active || done ? 'font-lufga-semibold text-slate-950' : 'font-lufga text-slate-400'}`}
+                            numberOfLines={1}
+                        >
+                            {label}
+                        </Text>
+                        <Text className="mt-0.5 text-center text-[10px] font-lufga text-slate-400" numberOfLines={1}>
+                            {times[index] || ' '}
+                        </Text>
+                    </View>
+                );
+            })}
         </View>
     );
 }

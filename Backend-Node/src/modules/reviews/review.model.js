@@ -11,6 +11,7 @@ const reviewSchema = new mongoose.Schema({
 
 reviewSchema.index({ business_id: 1 });
 reviewSchema.index({ user_id: 1 });
+reviewSchema.index({ order_id: 1 });
 
 reviewSchema.statics.getAvgReview = async function (businessId) {
   const result = await this.aggregate([

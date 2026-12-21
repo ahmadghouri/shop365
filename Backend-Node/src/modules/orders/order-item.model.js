@@ -18,6 +18,7 @@ const orderItemSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 orderItemSchema.index({ order_id: 1 });
+orderItemSchema.index({ product_id: 1 });
 orderItemSchema.set('toJSON', {
   transform: (doc, ret) => { delete ret.__v; return ret; },
 });

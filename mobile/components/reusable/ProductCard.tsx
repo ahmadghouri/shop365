@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { View, Text, Pressable, useWindowDimensions, Alert } from 'react-native';
+import { useRef, useState } from 'react';
+import { View, Text, Pressable, useWindowDimensions, Alert, type ViewInstance } from 'react-native';
 import { Plus } from 'lucide-react-native';
 import { GlassCard } from './GlassCard';
 import { GradientPill } from './GradientPill';
 import ProductShapeImage from './ProductShapeImage';
 import { useCartStore } from '@/lib/cartStore';
+import { flyToCart } from '@/lib/cartFly';
 import { QuickAddSheet, needsChoice, type QuickAddProduct } from './QuickAddSheet';
 
 type ProductCardProps = {
@@ -46,6 +47,8 @@ export function ProductCard({
     const isUltraTinyScreen = width < 320;
 
     const [choosing, setChoosing] = useState(false);
+    const picture = useRef<ViewInstance>(null);
+    const fly = () => flyToCart(picture, imageUri ? { uri: imageUri } : image);
 
     const handleAddToCart = async () => {
         if (needsChoice(raw)) {
@@ -53,6 +56,7 @@ export function ProductCard({
             return;
         }
         if (productId) {
+            fly();
             try {
                 await addItem({ productId, name, store, price, quantity: 1, image, imageUri, extras: [] });
             } catch (err: any) {
@@ -84,7 +88,11 @@ export function ProductCard({
     return (
         <Pressable className="w-full mb-4 rounded-3xl active:opacity-90" onPress={onPress}>
             <GlassCard variant="light" className="rounded-xl">
-                <View className={`relative w-full aspect-[175/129] ${imagePadding}`}>
+                <View
+                    ref={picture}
+                    collapsable={false}
+                    className={`relative w-full aspect-[175/129] ${imagePadding}`}
+                >
                     <ProductShapeImage source={imageUri ? { uri: imageUri } : image} />
 
                     {hasDiscount && (
@@ -148,7 +156,11 @@ export function ProductCard({
                     image={image}
                     imageUri={imageUri}
                     onClose={() => setChoosing(false)}
-                    onAdded={onAddToCart}
+                    onAdded={() => {
+                        // Let the popup slide away first, it covers the page.
+                        setTimeout(fly, 300);
+                        onAddToCart?.();
+                    }}
                 />
             )}
         </Pressable>

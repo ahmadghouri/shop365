@@ -14,7 +14,7 @@ router.post('/create-voucher', ctrl.createVoucher);
 router.get('/get-voucher', ctrl.getVoucher);
 router.delete('/voucher/:id/delete', ctrl.deleteVoucher);
 router.get('/business-orders/:id', ctrl.superAdminOrders);
-router.get('/grocery/:id', ctrl.getGroceryOrders);
+router.get('/grocery-users', ctrl.getGroceryUsers);
 router.get('/business-stats', ctrl.getBusinessStats);
 router.post('/providers', ctrl.createProvider);
 router.post('/createAdmins', ctrl.createTownAdmin);

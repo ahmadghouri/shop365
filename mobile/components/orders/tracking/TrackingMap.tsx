@@ -1,14 +1,21 @@
 import { useEffect, useRef } from 'react';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE, type LatLng } from 'react-native-maps';
+import { DEFAULT_LOCATION } from '@/lib/defaultLocation';
 import { ACCENT, ACCENT_DARK } from './trackingConstants';
 import { DestinationPin } from './DestinationPin';
 import { RiderPin } from './RiderPin';
+import { distanceMeters } from './route';
+import { useMyLocation } from './useMyLocation';
 
-const DEFAULT_CENTER = { latitude: 33.6844, longitude: 73.0479 }; // Islamabad
 const DELTA = 0.012;
+// Own location and address are framed together between these distances: closer
+// than that one view fits both, further away (ordering for family in another
+// city) the map would zoom out too far to be useful.
+const NEAR_M = 300;
+const FAR_M = 50000;
 
 type TrackingMapProps = {
-    /** Delivery address chosen at checkout (the only customer location shown). */
+    /** Delivery address chosen at checkout. */
     latitude?: number | null;
     longitude?: number | null;
     title?: string;
@@ -44,24 +51,36 @@ export function TrackingMap({
         fullRoute.length > 1 && remainingRoute.length > 0
             ? fullRoute.slice(0, fullRoute.length - remainingRoute.length + 1)
             : [];
-    // Only the order's delivery address and the rider are shown — never the
-    // customer's own live location.
+    const { granted: showMe, position: myPosition } = useMyLocation();
     const center = hasDestination
         ? { latitude: latitude as number, longitude: longitude as number }
-        : riderPosition ?? DEFAULT_CENTER;
+        : riderPosition ?? myPosition ?? DEFAULT_LOCATION;
 
-    // The order detail (with coordinates) can arrive after the first render.
+    // Open on the customer's own location together with the delivery address.
+    // Both can arrive after the first render. Once the rider is on the map, the
+    // effects below decide what is in view.
+    const riderFramed = useRef(false);
     useEffect(() => {
-        if (!hasDestination) return;
+        if (riderFramed.current || fullRoute.length > 1) return;
+        if (!hasDestination && !myPosition) return;
+        if (hasDestination && myPosition) {
+            const apart = distanceMeters(myPosition, center);
+            if (apart > NEAR_M && apart < FAR_M) {
+                mapRef.current?.fitToCoordinates([myPosition, center], {
+                    edgePadding: { top: 60, right: 60, bottom: 60, left: 60 },
+                    animated: true,
+                });
+                return;
+            }
+        }
         mapRef.current?.animateToRegion(
             { ...center, latitudeDelta: DELTA, longitudeDelta: DELTA },
             400,
         );
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [latitude, longitude, bottomInset]);
+    }, [latitude, longitude, bottomInset, myPosition]);
 
     // First time the rider shows up, frame rider + destination together.
-    const riderFramed = useRef(false);
     useEffect(() => {
         if (!riderPosition || riderFramed.current) return;
         riderFramed.current = true;
@@ -93,7 +112,7 @@ export function TrackingMap({
             style={{ flex: 1 }}
             initialRegion={{ ...center, latitudeDelta: DELTA, longitudeDelta: DELTA }}
             mapPadding={{ top: topInset, bottom: bottomInset, left: 0, right: 0 }}
-            showsUserLocation={false}
+            showsUserLocation={showMe}
             showsMyLocationButton={false}
             showsCompass={false}
             toolbarEnabled={false}

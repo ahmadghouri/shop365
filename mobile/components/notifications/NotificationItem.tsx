@@ -1,8 +1,8 @@
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
-import LottieView from "lottie-react-native";
-import { useEffect, useRef } from "react";
 import { Bell, ShoppingBag, Star, Tag, Truck, ShieldAlert } from "lucide-react-native";
 import { GlassCard } from "@/components/reusable/GlassCard";
+import { LottieIcon } from "@/components/reusable/LottieIcon";
+import { isFoodShop } from "@/lib/shopType";
 import { AppColors } from "@/components/reusable/colors";
 import type { Notification } from "@/lib/notificationStore";
 
@@ -22,58 +22,21 @@ export type NotificationItemProps = {
   onPress: (notif: Notification) => void;
 };
 
-function LottieIcon({
-  source,
-  size = 44,
-  loop = true,
-}: {
-  source: any;
-  size?: number;
-  loop?: boolean;
-}) {
-  const ref = useRef<any>(null);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      try {
-        ref.current?.reset();
-        ref.current?.play();
-      } catch { }
-    }, 16);
-    return () => clearTimeout(t);
-  }, [source]);
-  return (
-    <LottieView
-      ref={ref}
-      source={source}
-      autoPlay={false}
-      loop={loop}
-      speed={1}
-      renderMode="SOFTWARE"
-      resizeMode="contain"
-      style={{ width: size, height: size }}
-    />
-  );
-}
-
 export function NotificationItem({ notif, onPress }: NotificationItemProps) {
   const { width } = useWindowDimensions();
   const isSmall = width < 380;
   const { Icon, bg, color } = TYPE_META[notif.type as NotifType] ?? TYPE_META.general;
   const text = `${notif.title ?? ""} ${notif.body ?? ""}`.toLowerCase();
-  const bizType = notif.metadata?.business_type?.toLowerCase();
-  const businessName = (notif.metadata?.business_name ?? "").toLowerCase();
-  const isFood =
-    bizType === "food" ||
-    bizType === "restaurant" ||
-    /food|restaurant|biryani|pizza|burger|cooking|kitchen|cuisine|tikka|karahi|naan|menu|meal|dinner|lunch|breakfast/.test(
-      text + businessName,
-    );
-  const isGrocery =
-    bizType === "grocery" ||
-    /grocery|kiryana|supermarket|mart|daily|items|atta|rice|sugar|oil|dal|soap|vegetable|fruit|grocery/.test(
-      text + businessName,
-    );
+  const isFood = isFoodShop(notif.metadata?.business_type, notif.metadata?.business_name);
 
+  // Invite rewards ("You earned Rs 100", "Welcome! Rs 100 off for you").
+  const isReward = notif.reference_type === "voucher";
+  const isMonthlyPackage = /monthly package/i.test(notif.title);
+  const isNewLogin = notif.type === "security" && /login/i.test(notif.title);
+  const isOrderCancelled = /order cancelled/i.test(notif.title);
+  const isRiderToShop = /rider on the way to the shop/i.test(notif.title);
+  const isFindingRider = /finding you a new rider/i.test(notif.title);
+  const isRiderAssigned = /rider assigned/i.test(notif.title);
   const isRiderPickedUp =
     notif.type === "delivery" &&
     /picked.*rider|rider.*picked/i.test(notif.title);
@@ -87,28 +50,47 @@ export function NotificationItem({ notif, onPress }: NotificationItemProps) {
 
   let lottieSource: any = null;
   let lottieSize = 44;
-  if (isRiderPickedUp) {
-    lottieSource = require("@/assets/lottiefilesicons/pick-rider.json");
-    lottieSize = 50;
+  if (isReward) {
+    lottieSource = require("@/assets/lottiefilesicons/reward.json");
+    lottieSize = 52;
+  } else if (isMonthlyPackage) {
+    lottieSource = require("@/assets/lottiefilesicons/monthly-package.json");
+    lottieSize = 52;
+  } else if (isNewLogin) {
+    lottieSource = require("@/assets/lottiefilesicons/new-login.json");
+    lottieSize = 52;
+  } else if (isOrderCancelled) {
+    lottieSource = require("@/assets/lottiefilesicons/order-cancelled.json");
+    lottieSize = 52;
+  } else if (isRiderToShop) {
+    lottieSource = require("@/assets/lottiefilesicons/rider-to-shop.json");
+    lottieSize = 52;
+  } else if (isFindingRider) {
+    lottieSource = require("@/assets/lottiefilesicons/finding-rider.json");
+    lottieSize = 52;
+  } else if (isRiderAssigned) {
+    lottieSource = require("@/assets/lottiefilesicons/rider-assigned.json");
+    lottieSize = 52;
+  } else if (isRiderPickedUp) {
+    lottieSource = require("@/assets/lottiefilesicons/rider-picked-up.json");
+    lottieSize = 52;
   } else if (isOrderPlaced) {
-    lottieSource = require("@/assets/lottiefilesicons/order-placed.json");
+    lottieSource = require("@/assets/lottiefilesicons/order-placed-cart.json");
     lottieSize = 52;
   } else if (isOrderConfirmed) {
-    lottieSource = require("@/assets/lottiefilesicons/confirmed.json");
-    lottieSize = 50;
+    lottieSource = require("@/assets/lottiefilesicons/order-confirmed.json");
+    lottieSize = 52;
   } else if (isOrderDelivered) {
-    lottieSource = require("@/assets/lottiefilesicons/delivered.json");
-    lottieSize = 50;
+    lottieSource = require("@/assets/lottiefilesicons/order-delivered.json");
+    lottieSize = 52;
   } else if (isOutForDelivery) {
-    lottieSource = require("@/assets/lottiefilesicons/out-of-delivery.json");
+    lottieSource = require("@/assets/lottiefilesicons/scooter-delivery.json");
     lottieSize = 52;
   } else if (isPreparing) {
-    if (isGrocery && !isFood) {
-      lottieSource = require("@/assets/lottiefilesicons/Grocery.json");
-    } else {
-      lottieSource = require("@/assets/lottiefilesicons/Cooking.json");
-    }
-    lottieSize = 50;
+    lottieSource = isFood
+      ? require("@/assets/lottiefilesicons/preparing-food.json")
+      : require("@/assets/lottiefilesicons/preparing-grocery.json");
+    lottieSize = 52;
   }
 
   return (

@@ -8,10 +8,13 @@ const Internship = require('../internship-applications/internship-application.mo
 const RiderApplication = require('../rider-applications/rider-application.model');
 const Rider = require('../riders/rider.model');
 const OrderItem = require('../orders/order-item.model');
+const Product = require('../products/product.model');
+const Address = require('../addresses/address.model');
 const orderService = require('../orders/order.service');
-const { UserRole } = require('../../common/enums');
+const { UserRole, OrderStatus } = require('../../common/enums');
 const { successResponse } = require('../../utils/api-response');
 const { hashPassword } = require('../../utils/password');
+const { statsSince } = require('../../utils/stats-period');
 const { notifyUser } = require('../../services/socket.service');
 
 async function createVoucher(req, res, next) {
@@ -46,17 +49,55 @@ async function superAdminOrders(req, res, next) {
   } catch (error) { next(error); }
 }
 
-async function getGroceryOrders(req, res, next) {
+/** Customers of the grocery store (every "Grocery" shop), most orders first. Cancelled orders don't count. */
+async function getGroceryUsers(req, res, next) {
   try {
-    const orders = await Order.find().populate('user_id').sort({ createdAt: -1 });
-    successResponse(res, { orders }, 'Grocery orders retrieved successfully');
+    const shopIds = await Business.distinct('_id', { type: /^grocery$/i });
+    const productIds = await Product.distinct('_id', { business_id: { $in: shopIds } });
+    const orderIds = await OrderItem.distinct('order_id', { product_id: { $in: productIds } });
+    const customers = await Order.aggregate([
+      { $match: { _id: { $in: orderIds }, status: { $ne: OrderStatus.CANCELLED } } },
+      { $sort: { createdAt: -1 } },
+      { $group: { _id: '$user_id', order_count: { $sum: 1 }, address_id: { $first: '$address_id' } } },
+      { $sort: { order_count: -1, _id: 1 } },
+    ]);
+    await Order.populate(customers, [
+      { path: '_id', model: User, select: 'name phone_no household_id', populate: { path: 'household_id', populate: { path: 'town_id' } } },
+      { path: 'address_id', model: Address },
+    ]);
+    const users = customers
+      .filter((c) => c._id) // account deleted since
+      .map(({ _id: user, order_count, address_id: a }) => ({
+        id: user._id,
+        name: user.name,
+        phone_no: user.phone_no,
+        order_count,
+        // Where the latest order went, else the address of their household.
+        household: a
+          ? { address: [a.address, a.area].filter(Boolean).join(', '), town: { town_name: a.city } }
+          : { address: user.household_id?.address, town: { town_name: user.household_id?.town_id?.town_name } },
+      }));
+    successResponse(res, users, 'Grocery users retrieved successfully');
   } catch (error) { next(error); }
 }
 
+/** Orders and revenue per shop, best sellers first. Cancelled orders don't count. */
 async function getBusinessStats(req, res, next) {
   try {
-    const businesses = await Business.find();
-    successResponse(res, { stats: { totalBusinesses: businesses.length } }, 'Stats retrieved successfully');
+    const since = statsSince(req.query.filter);
+    const stats = await Order.aggregate([
+      { $match: { status: { $ne: OrderStatus.CANCELLED }, ...(since ? { createdAt: { $gte: since } } : {}) } },
+      // An order belongs to one shop: the shop of its products.
+      { $lookup: { from: OrderItem.collection.name, localField: '_id', foreignField: 'order_id', as: 'items' } },
+      { $lookup: { from: Product.collection.name, localField: 'items.product_id', foreignField: '_id', as: 'products' } },
+      { $set: { business_id: { $first: '$products.business_id' } } },
+      { $group: { _id: '$business_id', total_revenue: { $sum: '$total_price' }, total_orders: { $sum: 1 } } },
+      { $lookup: { from: Business.collection.name, localField: '_id', foreignField: '_id', as: 'business' } },
+      { $unwind: '$business' },
+      { $sort: { total_revenue: -1, _id: 1 } },
+      { $project: { _id: 0, id: '$_id', name: '$business.name', total_revenue: 1, total_orders: 1 } },
+    ]);
+    successResponse(res, stats, 'Stats retrieved successfully');
   } catch (error) { next(error); }
 }
 
@@ -424,7 +465,7 @@ async function adminSendToPlatform(req, res, next) {
 }
 
 module.exports = {
-  createVoucher, getVoucher, deleteVoucher, superAdminOrders, getGroceryOrders,
+  createVoucher, getVoucher, deleteVoucher, superAdminOrders, getGroceryUsers,
   getBusinessStats, createProvider, createTownAdmin, internshipApplications, usersPreviousTwoDays,
   usersIndex, usersShow, usersDestroy, getVendors, updateAdmin,
   riderApplications, riderApplicationShow, updateRiderApplicationStatus,

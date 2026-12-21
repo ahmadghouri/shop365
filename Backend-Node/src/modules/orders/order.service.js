@@ -17,6 +17,7 @@ const Address = require("../addresses/address.model");
 const User = require("../users/user.model");
 const Rider = require("../riders/rider.model");
 const { getPaginationParams } = require("../../utils/pagination");
+const { statsSince } = require("../../utils/stats-period");
 const {
   notifyUser,
   notifyBusinessStaff,
@@ -384,7 +385,7 @@ class OrderService {
       .populate({
         path: "product_id",
         select: "title image business_id",
-        populate: { path: "business_id", select: "name" },
+        populate: { path: "business_id", select: "name type" },
       })
       .lean();
 
@@ -409,6 +410,8 @@ class OrderService {
       return {
         ...order,
         vendors,
+        // lets the app show cooking or packing while the order is prepared
+        business_type: items[0]?.product_id?.business_id?.type || null,
         item_count: items.reduce((s, i) => s + i.quantity, 0),
         // first few products, for the thumbnails on the order card
         previews: items.slice(0, 3).map((i) => ({
@@ -457,6 +460,9 @@ class OrderService {
     ];
     const filter = { _id: { $in: orderIds } };
     if (query.status) filter.status = query.status;
+    // Admin statistics page: today / week / month
+    const since = statsSince(query.filter);
+    if (since) filter.createdAt = { $gte: since };
 
     const [orders, total] = await Promise.all([
       Order.find(filter)

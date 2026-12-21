@@ -3,17 +3,21 @@ import type { LayoutChangeEvent } from 'react-native';
 import {
     Animated,
     PanResponder,
+    Pressable,
+    ScrollView,
     Text,
     View,
     useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Bike, MapPin } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Bike } from 'lucide-react-native';
 import { useOrderDetail } from '@/api/orders/useOrderQueries';
 import type { Order, OrderDetail } from '@/api/orders/order.service';
 import { statusToStep } from '@/components/orders/OrderTimeline';
 import { TrackingMap } from '@/components/orders/tracking/TrackingMap';
 import { useLiveRider } from '@/components/orders/tracking/useLiveRider';
+import { StatusHero } from '@/components/orders/tracking/StatusHero';
+import { OrderInfoCard } from '@/components/orders/tracking/OrderInfoCard';
 import { TrackingStepper } from '@/components/orders/tracking/TrackingStepper';
 import { CourierCard } from '@/components/orders/tracking/CourierCard';
 import { TrackingBackButton } from '@/components/orders/tracking/TrackingBackButton';
@@ -21,7 +25,8 @@ import { ReviewPrompt } from '@/components/orders/tracking/ReviewPrompt';
 import { useOrderReview } from '@/components/orders/tracking/useOrderReview';
 import { ReviewModal } from '@/components/orders/ReviewModal';
 import { InviteCard } from '@/components/referrals/InviteCard';
-import { formatTime, timelineStepToStage } from '@/components/orders/tracking/trackingConstants';
+import { formatTime, statusCopy, timelineStepToStage } from '@/components/orders/tracking/trackingConstants';
+import { isFoodShop } from '@/lib/shopType';
 
 type Props = {
     orderId: string;
@@ -30,14 +35,18 @@ type Props = {
 };
 
 export function OrderTrackingPage({ orderId, initialOrder, onBack }: Props) {
-    const { width } = useWindowDimensions();
+    const { width, height } = useWindowDimensions();
     const insets = useSafeAreaInsets();
     const isTinyScreen = width < 340;
-    const sheetPx = isTinyScreen ? 'px-4' : 'px-6';
+    const sheetPx = isTinyScreen ? 'px-4' : 'px-5';
     const { data: detail, refetch: refetchDetail } = useOrderDetail(orderId);
     // Prefer the freshly fetched detail: it carries the ETA and populated
     // courier that the list payload in `initialOrder` may not have yet.
-    const order = (detail as Order | undefined) ?? initialOrder;
+    // The shop names only come with the list, so keep those.
+    const order = useMemo<Order | undefined>(
+        () => (detail ? { ...initialOrder, ...detail } : initialOrder),
+        [detail, initialOrder],
+    );
 
     // Post-delivery review flow (vendor + rider), backed by server flags.
     const review = useOrderReview(order, detail as OrderDetail | undefined);
@@ -49,29 +58,37 @@ export function OrderTrackingPage({ orderId, initialOrder, onBack }: Props) {
 
     const shortId = orderId.slice(-6).toUpperCase();
 
+    const shopName = order?.vendors?.[0];
+    const isFood = isFoodShop(order?.business_type, shopName);
+    const copy = statusCopy(status, isFood);
+
     // ETA comes from the backend (`estimated_delivery_at`), with the actual
     // delivery time shown once the order has landed.
-    const etaLabel = useMemo(() => {
+    const timeLabel = (() => {
+        if (cancelled) return '';
         if (delivered) {
             const at = formatTime(order?.delivered_at);
-            return at ? `Delivered at ${at}` : 'Delivered';
+            return at ? `Delivered at ${at}` : '';
         }
-        if (cancelled) return 'Order cancelled';
         const at = formatTime(order?.estimated_delivery_at);
-        return at ? `Estimated delivery time is ${at}` : 'Estimating delivery time…';
-    }, [delivered, cancelled, order?.delivered_at, order?.estimated_delivery_at]);
+        if (!at) return '';
+        return new Date(order!.estimated_delivery_at!).getTime() < Date.now()
+            ? 'Taking longer than expected'
+            : `Arrives around ${at}`;
+    })();
 
-    const subLabel = delivered
-        ? 'Your order has been delivered.'
-        : cancelled
-            ? 'This order was cancelled.'
-            : currentStage >= 2
-                ? 'Your order is already on its way to you!'
-                : 'Your order is being prepared.';
+    // When each of the 4 stages was reached.
+    const stageTimes = useMemo(() => {
+        const history = detail?.status_history ?? [];
+        const at = (...keys: string[]) => formatTime(history.find((h) => keys.includes(h.status))?.at);
+        return [
+            formatTime(order?.createdAt),
+            at('preparing'),
+            at('picked_up', 'out_for_delivery'),
+            formatTime(order?.delivered_at) || at('delivered'),
+        ].map((time, i) => (i <= currentStage ? time : ''));
+    }, [detail?.status_history, order?.createdAt, order?.delivered_at, currentStage]);
 
-    const partnerName = order?.rider?.name || order?.vendors?.[0] || 'Delivery partner';
-    const riderPhone = order?.rider?.phone_no;
-    const riderImage = order?.rider?.image;
     const destination = order?.delivery_address;
     const destinationText =
         destination?.address ||
@@ -117,7 +134,7 @@ export function OrderTrackingPage({ orderId, initialOrder, onBack }: Props) {
     // modules, so no rebuild needed). It snaps between two positions:
     //   - open (0): full sheet visible
     //   - collapsed: sheet slides down so that ONLY the ETA + status stepper
-    //     stay visible; the Order # and courier row drop below the screen.
+    //     stay visible; the rider and order cards drop below the screen.
     //     It never dismisses the page — Back does that.
     // Both heights are measured so the collapsed peek matches the real content.
     const [sheetHeight, setSheetHeight] = useState(0);
@@ -138,13 +155,18 @@ export function OrderTrackingPage({ orderId, initialOrder, onBack }: Props) {
 
     const onSheetLayout = (e: LayoutChangeEvent) => setSheetHeight(e.nativeEvent.layout.height);
     const onTopSectionLayout = (e: LayoutChangeEvent) =>
-        // Include the drag handle above it plus a little breathing room.
-        setTopSectionHeight(e.nativeEvent.layout.height + 44);
+        setTopSectionHeight(e.nativeEvent.layout.height + insets.bottom);
 
     const snapTo = (to: number) => {
         restY.current = to;
         Animated.spring(translateY, { toValue: to, useNativeDriver: true, bounciness: 4 }).start();
     };
+
+    // The cards can change size while the sheet is down (e.g. once delivered).
+    useEffect(() => {
+        if (restY.current > 0) snapTo(collapsedOffset);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [collapsedOffset]);
 
     const panResponder = useRef(
         PanResponder.create({
@@ -236,73 +258,80 @@ export function OrderTrackingPage({ orderId, initialOrder, onBack }: Props) {
             {/* Bottom sheet — overlays the map at the bottom and slides away on drag */}
             <Animated.View
                 onLayout={onSheetLayout}
-                className={`absolute left-0 right-0 bottom-0 rounded-t-[32px] bg-white ${sheetPx} pt-3`}
                 style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    // Always leave part of the map visible; the cards scroll instead.
+                    maxHeight: height * 0.7,
+                    borderTopLeftRadius: 32,
+                    borderTopRightRadius: 32,
+                    backgroundColor: '#F8FAFC',
                     transform: [{ translateY }],
                     shadowColor: '#0f172a',
-                    shadowOpacity: 0.1,
-                    shadowRadius: 16,
+                    shadowOpacity: 0.12,
+                    shadowRadius: 18,
                     shadowOffset: { width: 0, height: -4 },
                     elevation: 12,
                 }}
             >
+                {/* Swipe this part down to reveal the map, up to bring the cards
+                    back; tapping the handle does the same. It stays visible when
+                    collapsed, and dragging never closes the page. */}
+                <View
+                    {...panResponder.panHandlers}
+                    onLayout={onTopSectionLayout}
+                    className={`rounded-t-[32px] bg-white ${sheetPx} pb-4`}
+                >
+                    <Pressable
+                        className="items-center pb-4 pt-3"
+                        accessibilityRole="button"
+                        accessibilityLabel="Show or hide order details"
+                        onPress={() => snapTo(restY.current > 0 ? 0 : collapsedRef.current)}
+                    >
+                        <View className="h-1.5 w-12 rounded-full bg-slate-200" />
+                    </Pressable>
 
-                {/* Drag handle — swipe down to collapse (reveal the map),
-                    swipe up to expand. The page is not dismissed by dragging. */}
-                <View {...panResponder.panHandlers} className="items-center pb-3 pt-1">
-                    <View className="h-1.5 w-12 rounded-full bg-slate-200" />
+                    <StatusHero
+                        status={status}
+                        isFood={isFood}
+                        title={copy.title}
+                        subtitle={copy.subtitle}
+                        timeLabel={timeLabel}
+                        compact={isTinyScreen}
+                    />
+                    {cancelled ? null : <TrackingStepper currentStage={currentStage} times={stageTimes} />}
                 </View>
 
-                <SafeAreaView edges={['bottom']}>
-                    {/* Top section — stays visible when collapsed: ETA + stepper */}
-                    <View onLayout={onTopSectionLayout}>
-                        <Text className="text-center text-base font-lufga-bold text-slate-950">
-                            {etaLabel}
-                        </Text>
-                        <Text className="mt-1 text-center text-[13px] font-lufga text-slate-500">
-                            {subLabel}
-                        </Text>
+                <ScrollView
+                    style={{ flexGrow: 0, flexShrink: 1 }}
+                    contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
+                    showsVerticalScrollIndicator={false}
+                    bounces={false}
+                >
+                    <View className={sheetPx}>
+                        {/* Rate your order — shown once delivered, only if not yet reviewed */}
+                        {review.delivered ? (
+                            <ReviewPrompt
+                                canReview={review.canReview}
+                                alreadyReviewed={review.alreadyReviewed}
+                                onPress={review.openReview}
+                            />
+                        ) : null}
 
-                        <TrackingStepper currentStage={currentStage} cancelled={cancelled} />
-                    </View>
+                        <CourierCard rider={order?.rider} shopName={shopName} status={status} />
 
-                    <Text className="mt-3 text-center text-[11px] font-lufga text-slate-400">
-                        Order #{shortId}
-                    </Text>
-
-                    {destinationText ? (
-                        <View className="mt-4 flex-row items-center rounded-3xl border border-slate-100 bg-slate-50 p-4">
-                            <View className="h-10 w-10 items-center justify-center rounded-2xl bg-amber-50">
-                                <MapPin size={18} color="#b77900" />
-                            </View>
-                            <View className="ml-3 flex-1 min-w-0">
-                                <Text className="text-xs font-lufga text-slate-400">
-                                    Delivering to{destination?.label ? ` · ${destination.label}` : ''}
-                                </Text>
-                                <Text className="mt-0.5 font-lufga-semibold text-slate-950" numberOfLines={2}>
-                                    {destinationText}
-                                </Text>
-                            </View>
-                        </View>
-                    ) : null}
-
-                    <CourierCard
-                        partnerName={partnerName}
-                        riderPhone={riderPhone}
-                        riderImage={riderImage}
-                    />
-
-                    {/* Rate your order — shown once delivered, only if not yet reviewed */}
-                    {review.delivered ? (
-                        <ReviewPrompt
-                            canReview={review.canReview}
-                            alreadyReviewed={review.alreadyReviewed}
-                            onPress={review.openReview}
+                        <OrderInfoCard
+                            order={order}
+                            shortId={shortId}
+                            addressLabel={destination?.label}
+                            address={destinationText}
                         />
-                    ) : null}
 
-                    {delivered ? <InviteCard /> : null}
-                </SafeAreaView>
+                        {delivered ? <InviteCard /> : null}
+                    </View>
+                </ScrollView>
             </Animated.View>
 
             {review.canReview ? (

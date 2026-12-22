@@ -3,6 +3,9 @@ const { OrderStatus } = require('../../common/enums');
 
 const orderSchema = new mongoose.Schema({
   user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  // The shop of this order (one order per shop). Older orders have none and are not
+  // visible to the POS partner API.
+  business_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', default: null },
   rider_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Rider', default: null },
   total_price: { type: Number, required: true },
   delivery_fee: { type: Number, default: 0 },
@@ -12,6 +15,9 @@ const orderSchema = new mongoose.Schema({
   // vouchers): Shop365 owes the shop this amount. "shop": the shop's own voucher.
   voucher_discount: { type: Number, default: 0 },
   discount_paid_by: { type: String, enum: ['shop', 'platform', null], default: null },
+  cancel_reason: { type: String, default: null },
+  // Set once tracked stock was put back after a cancel, so it is never put back twice.
+  stock_restored: { type: Boolean, default: false },
   // Who delivers this order:
   //   restaurant — the business's own riders (the business assigns one)
   //   platform   — the open pool of platform riders (business has no riders,
@@ -68,6 +74,9 @@ orderSchema.index({ createdAt: -1 });
 // Rider app: "my orders" and the platform pool
 orderSchema.index({ rider_id: 1, status: 1 });
 orderSchema.index({ status: 1, delivery_mode: 1 });
+// POS partner API: order cursor and stock pushes
+orderSchema.index({ business_id: 1, updatedAt: 1, _id: 1 });
+orderSchema.index({ business_id: 1, createdAt: 1 });
 
 orderSchema.set('toJSON', {
   transform: (doc, ret) => { delete ret.__v; return ret; },

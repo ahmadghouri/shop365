@@ -66,10 +66,17 @@ export const useAuthStore = defineStore("auth", () => {
     }
   };
 
+  /** Keep the signed-in user's own details (shown in the menu) in step after an edit. */
+  const updateUser = (changes) => {
+    if (!user.value) return;
+    user.value = { ...user.value, ...changes };
+    localStorage.setItem("user", JSON.stringify(user.value));
+  };
+
   const isAuthenticated = computed(() => !!token.value);
 
 
   return {
-    user, token, role, login, logout, isAuthenticated, initializeStore,
+    user, token, role, login, logout, updateUser, isAuthenticated, initializeStore,
   };
 });

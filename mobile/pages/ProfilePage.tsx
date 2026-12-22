@@ -24,6 +24,7 @@ import {
     LockKeyhole,
     LogOut,
     MapPin,
+    MessagesSquare,
     Phone,
     Shield,
     Star,
@@ -58,6 +59,7 @@ type ProfilePageProps = {
     onRewards?: () => void;
     onVouchers?: () => void;
     onInviteFriends?: () => void;
+    onFeedback?: () => void;
     onRider?: () => void;
     onDriver?: () => void;
     onProvider?: () => void;
@@ -77,6 +79,7 @@ export function ProfilePage({
     onRewards,
     onVouchers,
     onInviteFriends,
+    onFeedback,
     onRider,
     onDriver,
     onProvider,
@@ -328,6 +331,21 @@ export function ProfilePage({
                                 icon={<MapPin size={18} color="#b77900" />}
                                 label="Address"
                                 onPress={onAddresses}
+                            />
+                        </ProfileSettingGroup>
+                    </View>
+
+                    {/* Support */}
+                    <View className={`${sectionPaddingX} mt-5`}>
+                        <Text className="mb-3 text-base font-lufga-semibold text-slate-950">
+                            Support
+                        </Text>
+
+                        <ProfileSettingGroup>
+                            <ProfileSettingCard
+                                icon={<MessagesSquare size={18} color="#b77900" />}
+                                label="Help & Feedback"
+                                onPress={onFeedback}
                             />
                         </ProfileSettingGroup>
                     </View>

@@ -424,6 +424,12 @@ async function placeOrder(req, res, next) {
     });
     successResponse(res, { orders }, "Monthly package ordered");
   } catch (error) {
+    // A closed shop: keep the code + shop details so the app can show its popup.
+    if (error.errorCode) {
+      return res.status(error.statusCode || 422).json({
+        status: false, message: error.message, code: error.errorCode, details: error.details,
+      });
+    }
     if (error.statusCode) return errorResponse(res, error.message, error.statusCode);
     next(error);
   }

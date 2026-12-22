@@ -19,25 +19,6 @@ export const useUserStore = defineStore("user", {
   }),
 
   actions: {
-    async getUsers(page = 1, perPage = 10) {
-      try {
-        this.loading = true;
-        const response = await userApi.getAll({ page, per_page: perPage });
-        const data = response.data;
-
-        const users = data.users?.data || data.data?.data || [];
-        this.users = page === 1 ? users : [...this.users, ...users];
-        this.currentPage = data.users?.current_page || data.data?.current_page || 1;
-        this.lastPage = data.users?.last_page || data.data?.last_page || 1;
-        this.totalUsersCount = data.total_users_count || data.data?.total || 0;
-        this.todayUsersCount = data.today_users_count || 0;
-      } catch (error) {
-        this.error = error.response?.data?.message || "An error occurred.";
-      } finally {
-        this.loading = false;
-      }
-    },
-
     async getUsersPreviousTwoDays() {
       try {
         const response = await userApi.getRecentUsers();

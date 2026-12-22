@@ -15,6 +15,8 @@ export function useOrderDetail(orderId: string | null) {
         queryKey: ['order', orderId],
         queryFn: () => fetchOrderDetail(orderId!),
         enabled: !!orderId,
+        // Always ask again when the order is opened (e.g. it was reviewed from the website meanwhile).
+        staleTime: 0,
         // Keep the tracking screen live while the order is still in flight,
         // then stop once it reaches a terminal state.
         refetchInterval: (query) =>

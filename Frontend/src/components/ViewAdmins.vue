@@ -13,6 +13,20 @@
       </template>
     </PageHeader>
 
+    <div class="mb-6 flex flex-col sm:flex-row sm:items-center gap-3">
+      <div class="relative flex-1">
+        <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input v-model="searchQuery" placeholder="Search by name, shop or phone…" aria-label="Search vendor admins" class="pl-9 pr-9" />
+        <button v-if="searchQuery" type="button" aria-label="Clear search"
+          class="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" @click="searchQuery = ''">
+          <X class="h-4 w-4" />
+        </button>
+      </div>
+      <p v-if="!loading && !error" class="text-sm text-muted-foreground whitespace-nowrap" aria-live="polite">
+        {{ filteredVendors.length }} of {{ vendors.length }} admins
+      </p>
+    </div>
+
     <div v-if="loading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
       <Card v-for="i in 3" :key="i">
         <CardHeader>
@@ -31,8 +45,11 @@
       <AlertDescription>Error fetching vendor admins: {{ error }}</AlertDescription>
     </Alert>
 
+    <EmptyState v-else-if="!filteredVendors.length" :title="searchQuery.trim() ? 'No match' : 'No vendor admins yet'" :icon="Users"
+      :description="searchQuery.trim() ? `No admin has “${searchQuery.trim()}” in the name, shop or phone number.` : 'Register an admin to see it here.'" />
+
     <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-      <Card v-for="vendor in vendors" :key="vendor.id">
+      <Card v-for="vendor in filteredVendors" :key="vendor.id">
         <CardHeader>
           <CardTitle>{{ vendor.name }}</CardTitle>
           <CardDescription>{{ vendor.business_name }}</CardDescription>
@@ -145,12 +162,12 @@ import { userApi } from "@/api/modules/user.api";
 import { ref, computed } from "vue";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
 import { QUERY_KEYS } from "@/api/queries/query-keys";
-import { useUserStore } from "@/store/userStore";
 import { useBusinessStore } from "@/store/businessStore";
 import { toast } from "vue3-toastify";
 import { useAuthStore } from "@/stores/authStore";
 import { storeToRefs } from "pinia";
 import PageHeader from "@/components/dashboard/PageHeader.vue";
+import EmptyState from "@/components/dashboard/EmptyState.vue";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -160,13 +177,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from "@/components/ui/alert-dialog";
 import { Select, SelectItem } from "@/components/ui/select";
-import { RefreshCw, Pencil, Trash2, Phone, Calendar, AlertCircle, UserPlus, Loader2 } from "lucide-vue-next";
+import { RefreshCw, Pencil, Trash2, Phone, Calendar, AlertCircle, UserPlus, Loader2, Search, Users, X } from "lucide-vue-next";
 
 const queryClient = useQueryClient();
 const showEditModal = ref(false);
 const editVendor = ref({ name: "", phone_no: "", id: null });
 const phoneError = ref("");
-const userStore = useUserStore();
 const businessStore = useBusinessStore();
 const showDeleteConfirm = ref(false);
 const userId = ref("");
@@ -186,6 +202,15 @@ const { data: vendorsData, isLoading: loading, error: queryError, refetch: fetch
 });
 
 const vendors = computed(() => vendorsData.value ?? []);
+
+const searchQuery = ref("");
+const filteredVendors = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  if (!q) return vendors.value;
+  return vendors.value.filter((vendor) =>
+    [vendor.name, vendor.business_name, vendor.phone_no].some((text) => (text || "").toLowerCase().includes(q)),
+  );
+});
 const error = computed(() => {
   if (!queryError.value) return null;
   return queryError.value.response ? queryError.value.response.data.message : queryError.value.message;
@@ -215,9 +240,10 @@ const { mutate: updateAdminMutation } = useMutation({
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ADMIN_VENDORS });
     closeEditModal();
+    toast.success("Admin updated");
   },
   onError: (err) => {
-    console.error(err.response ? err.response.data.message : err.message);
+    toast.error(err.response?.data?.message || "Could not update the admin");
   },
 });
 
@@ -231,14 +257,20 @@ const cancelDelete = () => {
   userId.value = null;
 };
 
-const confirmDelete = async () => {
-  if (userId.value) {
-    await userStore.deleteUser(userId.value);
-    showDeleteConfirm.value = false;
-    userId.value = null;
-    toast.success("Admin Deleted Successfully");
+const { mutate: deleteAdmin } = useMutation({
+  mutationFn: (id) => userApi.delete(id),
+  onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ADMIN_VENDORS });
-  }
+    toast.success("Admin deleted");
+  },
+  onError: (err) => {
+    toast.error(err.response?.data?.message || "Could not delete the admin");
+  },
+});
+
+const confirmDelete = () => {
+  deleteAdmin(userId.value);
+  cancelDelete();
 };
 
 const formatCreated = (vendor) => {

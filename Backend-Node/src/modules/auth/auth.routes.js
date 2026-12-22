@@ -12,9 +12,11 @@ const {
   changePasswordSchema,
 } = require('./auth.validation');
 
-router.post('/register', validate(registerSchema), register);
-router.post('/login', validate(loginSchema), login);
-router.post('/update-password', validate(updatePasswordSchema), updatePassword);
+const { loginLimiter, accountLimiter } = require('../../middleware/rate-limit.middleware');
+
+router.post('/register', accountLimiter, validate(registerSchema), register);
+router.post('/login', loginLimiter, validate(loginSchema), login);
+router.post('/update-password', accountLimiter, validate(updatePasswordSchema), updatePassword);
 router.post('/change-password', authenticate, validate(changePasswordSchema), changePassword);
 router.post('/add-details', authenticate, addDetails);
 router.get('/profile', authenticate, profile);

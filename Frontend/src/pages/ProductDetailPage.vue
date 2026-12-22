@@ -80,12 +80,14 @@
               v-for="s in sizes"
               :key="s.id"
               type="button"
-              class="min-w-[96px] rounded-2xl border px-4 py-2.5 text-center transition"
+              class="min-w-[96px] rounded-2xl border px-4 py-2.5 text-center transition disabled:cursor-not-allowed disabled:opacity-50"
               :class="s.id === sizeId ? 'border-amber-400 bg-amber-100/70 shadow-sm' : 'border-slate-200 bg-white/80 hover:border-amber-300'"
+              :disabled="!s.inStock"
               @click="sizeId = s.id"
             >
               <span class="block text-sm" :class="s.id === sizeId ? 'text-slate-900' : 'text-slate-600'">{{ s.name }}</span>
               <span class="block text-sm font-bold text-slate-900">Rs {{ fmt(s.price) }}</span>
+              <span v-if="!s.inStock" class="block text-xs font-semibold text-slate-500">Out of stock</span>
             </button>
           </div>
         </section>
@@ -156,13 +158,14 @@
           <button
             type="button"
             class="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-amber-100 text-[15px] font-semibold text-slate-800 transition hover:bg-amber-200 disabled:opacity-60"
-            :disabled="adding"
+            :disabled="adding || !orderable"
             @click="addToCart()"
           >
             <ShoppingCart :size="18" />
-            Add · Rs {{ fmt(total) }}
+            <template v-if="orderable">Add · Rs {{ fmt(total) }}</template>
+            <template v-else>Out of stock</template>
           </button>
-          <button type="button" class="acc-grad h-12 flex-1 text-[15px]" :disabled="adding" @click="buyNow">
+          <button type="button" class="acc-grad h-12 flex-1 text-[15px]" :disabled="adding || !orderable" @click="buyNow">
             Buy now
           </button>
         </div>
@@ -183,6 +186,7 @@ import { productApi } from "@/api/modules/product.api";
 import { listProductImage } from "@/api/modules/monthly-list.api";
 import { QUERY_KEYS } from "@/api/queries/query-keys";
 import { useCartStore } from "@/store/cartStore";
+import { isInStock } from "@/lib/stock";
 
 const route = useRoute();
 const router = useRouter();
@@ -211,7 +215,13 @@ const discounted = (price) => {
 const sizes = computed(() =>
   (product.value?.sizes || []).map((s, i) => {
     const base = Number(s.price || 0);
-    return { id: String(s._id || `${s.name}-${i}`), name: String(s.name || ""), base, price: discounted(base) };
+    return {
+      id: String(s._id || `${s.name}-${i}`),
+      name: String(s.name || ""),
+      base,
+      price: discounted(base),
+      inStock: isInStock(s),
+    };
   })
 );
 const extras = computed(() =>
@@ -228,13 +238,15 @@ watch(
   () => {
     quantity.value = 1;
     extraIds.value = [];
-    sizeId.value = sizes.value[0]?.id || "";
+    sizeId.value = (sizes.value.find((s) => s.inStock) || sizes.value[0])?.id || "";
     imgFailed.value = false;
   },
   { immediate: true }
 );
 
 const size = computed(() => sizes.value.find((s) => s.id === sizeId.value));
+// POS stock: the chosen size, or the product itself when it has no sizes.
+const orderable = computed(() => (size.value ? size.value.inStock : isInStock(product.value)));
 const unitPrice = computed(() => (size.value ? size.value.price : discounted(Number(product.value?.price || 0))));
 const oldPrice = computed(() => {
   const base = size.value ? size.value.base : Number(product.value?.price || 0);
@@ -282,8 +294,8 @@ const addToCart = async (silent = false) => {
     });
     if (!silent) toast.success(`${p.title} added to cart`);
     return true;
-  } catch {
-    toast.error("Could not add to cart. Please try again.");
+  } catch (err) {
+    toast.error(err?.response?.data?.message || "Could not add to cart. Please try again.");
     return false;
   } finally {
     adding.value = false;

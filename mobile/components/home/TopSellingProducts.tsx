@@ -1,5 +1,6 @@
 import { View, Text, useWindowDimensions } from 'react-native';
 import { ProductCard } from '@/components/reusable/ProductCard';
+import { useClosedShops } from '@/api/provider/useClosedShops';
 
 type Product = {
     id: string;
@@ -13,6 +14,8 @@ type Product = {
     imageUri?: string;
     /** Raw API product (sizes / extras for the quick-add popup). */
     raw?: any;
+    /** Shop of the product (to show "Closed" on the card). */
+    businessId?: string;
 };
 
 type TopSellingProductsProps = {
@@ -27,6 +30,7 @@ export function TopSellingProducts({
     onAddToCart,
 }: TopSellingProductsProps) {
     const { width } = useWindowDimensions();
+    const closedShops = useClosedShops(products.map((p) => p.businessId));
     const isSmallScreen = width < 380;
     const isTinyScreen = width < 340;
     const isUltraTinyScreen = width < 320;
@@ -76,6 +80,7 @@ export function TopSellingProducts({
                                     key={row[0].id}
                                     productId={row[0].id}
                                     raw={row[0].raw}
+                                    closed={closedShops[row[0].businessId || '']}
                                     name={row[0].name}
                                     store={row[0].store}
                                     price={row[0].price}
@@ -97,6 +102,7 @@ export function TopSellingProducts({
                                     key={row[1].id}
                                     productId={row[1].id}
                                     raw={row[1].raw}
+                                    closed={closedShops[row[1].businessId || '']}
                                     name={row[1].name}
                                     store={row[1].store}
                                     price={row[1].price}

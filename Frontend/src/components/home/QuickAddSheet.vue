@@ -34,10 +34,12 @@
               <label
                 v-for="s in sizes"
                 :key="s.id"
-                class="flex cursor-pointer items-center gap-3 border-b border-slate-100 py-3.5 last:border-b-0"
+                class="flex items-center gap-3 border-b border-slate-100 py-3.5 last:border-b-0"
+                :class="s.inStock ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'"
               >
-                <input v-model="sizeId" type="radio" :value="s.id" class="h-4 w-4 accent-[#EAB308]" />
+                <input v-model="sizeId" type="radio" :value="s.id" :disabled="!s.inStock" class="h-4 w-4 accent-[#EAB308]" />
                 <span class="flex-1 text-sm font-medium" :class="s.id === sizeId ? 'text-[#141414]' : 'text-slate-600'">{{ s.name }}</span>
+                <span v-if="!s.inStock" class="text-xs font-semibold text-slate-500">Out of stock</span>
                 <span class="text-right text-sm">
                   <span v-if="s.price < s.base" class="mr-1.5 text-xs text-slate-400 line-through">Rs {{ fmt(s.base) }}</span>
                   <span class="font-semibold text-slate-700">Rs {{ fmt(s.price) }}</span>
@@ -85,10 +87,10 @@
             <button
               type="button"
               class="h-12 flex-1 rounded-2xl bg-gradient-to-b from-[#FCD34D] to-[#EAB308] text-base font-semibold text-[#141414] shadow-lg shadow-amber-500/25 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
-              :disabled="adding || (sizes.length && !size)"
+              :disabled="adding || (sizes.length && !size) || !orderable"
               @click="add"
             >
-              {{ adding ? "Adding…" : `Add to cart · Rs ${fmt(total)}` }}
+              {{ adding ? "Adding…" : !orderable ? "Out of stock" : `Add to cart · Rs ${fmt(total)}` }}
             </button>
           </div>
         </div>
@@ -102,6 +104,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { Minus, Plus, X } from "lucide-vue-next";
 import { toast } from "vue3-toastify";
 import { useCartStore } from "@/store/cartStore";
+import { isInStock } from "@/lib/stock";
 
 const props = defineProps({
   /** Raw product from the API (with sizes / extras), or null when closed. */
@@ -125,7 +128,13 @@ const discounted = (price) => {
 const sizes = computed(() =>
   (props.product?.sizes || []).map((s, i) => {
     const base = Number(s.price || 0);
-    return { id: String(s._id || `${s.name}-${i}`), name: String(s.name || ""), base, price: discounted(base) };
+    return {
+      id: String(s._id || `${s.name}-${i}`),
+      name: String(s.name || ""),
+      base,
+      price: discounted(base),
+      inStock: isInStock(s),
+    };
   })
 );
 const extras = computed(() =>
@@ -144,7 +153,7 @@ watch(
   () => props.product,
   (p) => {
     if (!p) return;
-    sizeId.value = sizes.value[0]?.id || "";
+    sizeId.value = (sizes.value.find((s) => s.inStock) || sizes.value[0])?.id || "";
     extraIds.value = [];
     quantity.value = 1;
   },
@@ -153,6 +162,8 @@ watch(
 
 const size = computed(() => sizes.value.find((s) => s.id === sizeId.value));
 const chosenExtras = computed(() => extras.value.filter((e) => extraIds.value.includes(e.id)));
+// POS stock: the chosen size, or the product itself when it has no sizes.
+const orderable = computed(() => (size.value ? size.value.inStock : isInStock(props.product)));
 const unit = computed(
   () =>
     (size.value ? size.value.price : discounted(Number(props.product?.price || 0))) +

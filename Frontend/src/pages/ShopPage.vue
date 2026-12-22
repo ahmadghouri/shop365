@@ -132,10 +132,13 @@
             :discount-type="p.discountType"
             :from="p.from"
             addable
+            :sold-out="p.soldOut"
+            :closed="closedText"
             :busy="adding === p.id"
             :added="justAdded === p.id"
             @open="openProduct(p)"
             @add="quickAdd(p, $event)"
+            @closed="tellClosed"
           />
         </div>
 
@@ -245,6 +248,7 @@ import {
 import EmptyArt from "@/components/EmptyArt.vue";
 import QuickAddSheet from "@/components/home/QuickAddSheet.vue";
 import ProductCard from "@/components/home/ProductCard.vue";
+import { isSoldOut } from "@/lib/stock";
 import ProfileShell from "@/components/profile/ProfileShell.vue";
 import { businessApi, shopImage } from "@/api/modules/business.api";
 import { reviewApi } from "@/api/modules/review.api";
@@ -282,6 +286,8 @@ const toMinutes = (t) => {
   return Number.isNaN(h) ? null : h * 60 + (Number.isNaN(m) ? 0 : m);
 };
 const isOpen = computed(() => {
+  // "Close shop now" from the shop panel wins over the opening hours.
+  if (shop.value?.is_closed) return false;
   const o = toMinutes(shop.value?.opening_time);
   const c = toMinutes(shop.value?.closing_time);
   if (o === null || c === null) return true;
@@ -289,6 +295,16 @@ const isOpen = computed(() => {
   const now = d.getHours() * 60 + d.getMinutes();
   return o <= c ? now >= o && now < c : now >= o || now < c;
 });
+/** Short reason on product cards while the shop is closed ("" when open). */
+const closedText = computed(() => {
+  if (!shop.value || isOpen.value) return "";
+  if (shop.value.is_closed) return "Closed for now";
+  const opens = time12(shop.value.opening_time);
+  return opens ? `Opens ${opens}` : "Closed for now";
+});
+const tellClosed = () => {
+  toast.info(`${shop.value?.name || "This shop"} is closed right now. ${closedText.value === "Closed for now" ? "Please come back later." : closedText.value + "."}`);
+};
 const time12 = (t) => {
   const mins = toMinutes(t);
   if (mins === null) return "";
@@ -389,6 +405,7 @@ const products = computed(() =>
       from: sizes.length > 1,
       options: sizes.length ? sizes.map((s) => s.name).filter(Boolean).join(" · ") : "",
       needsChoice: sizes.length > 0 || (p.extras || []).length > 0,
+      soldOut: isSoldOut(p),
     };
   })
 );
@@ -411,6 +428,7 @@ const markAdded = (id) => {
   setTimeout(() => justAdded.value === id && (justAdded.value = ""), 1400);
 };
 const quickAdd = async (p, event) => {
+  if (p.soldOut) return;
   if (p.needsChoice) {
     choosing.value = p.raw;
     return;
@@ -432,8 +450,8 @@ const quickAdd = async (p, event) => {
     flyToCart(event.currentTarget.closest(".product-card")?.querySelector("svg"));
     justAdded.value = p.id;
     setTimeout(() => justAdded.value === p.id && (justAdded.value = ""), 1400);
-  } catch {
-    toast.error("Could not add to cart. Please try again.");
+  } catch (err) {
+    toast.error(err?.response?.data?.message || "Could not add to cart. Please try again.");
   } finally {
     adding.value = "";
   }

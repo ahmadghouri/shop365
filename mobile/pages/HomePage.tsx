@@ -30,6 +30,7 @@ type Product = {
     imageUri?: string;
     /** Raw API product (sizes / extras for the quick-add popup). */
     raw?: any;
+    businessId?: string;
 };
 
 type HomePageProps = {
@@ -150,6 +151,7 @@ export function HomePage({
                     imageUri,
                     image: imageUri ? { uri: imageUri } : undefined,
                     raw: product,
+                    businessId,
                 };
             });
         });

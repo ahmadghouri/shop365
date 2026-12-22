@@ -3,7 +3,12 @@ const logger = require('../config/logger');
 function errorHandler(err, req, res, _next) {
   // Custom errors with statusCode
   if (err.statusCode) {
-    return res.status(err.statusCode).json({ message: err.message });
+    // errorCode/details: extra info a client can act on (e.g. which shops are closed).
+    return res.status(err.statusCode).json({
+      message: err.message,
+      ...(err.errorCode ? { code: err.errorCode } : {}),
+      ...(err.details ? { details: err.details } : {}),
+    });
   }
 
   // Mongoose CastError (invalid ObjectId)

@@ -16,6 +16,7 @@ const businessCtrl = require('../businesses/business.controller');
 
 router.get('/business', businessCtrl.showOwn);
 router.put('/business', businessCtrl.updateOwn);
+router.put('/business/closed', businessCtrl.setOwnClosed);
 router.get('/get-reviews', reviewCtrl.index);
 router.post('/review/:review_id/reply', reviewCtrl.reply);
 router.put('/complaint-status', complaintCtrl.update);
@@ -30,5 +31,11 @@ router.get('/products/removeDiscount', productCtrl.removeDiscount);
 router.post('/add-products', upload.single('image'), productCtrl.addProduct);
 router.post('/products/:productId/apply-discount', productCtrl.applyDiscountToProduct);
 router.patch('/products/:product/toggle-active', productCtrl.toggleActive);
+// The provider's own Grocery POS connection (works only after the admin switched POS on)
+const posConnection = require('../pos-integration/pos-admin.controller');
+router.get('/pos-connection', posConnection.ownShow);
+router.post('/pos-connection/connect', posConnection.ownConnect);
+router.post('/pos-connection/new-key', posConnection.ownNewKey);
+router.post('/pos-connection/disconnect', posConnection.ownDisconnect);
 
 module.exports = router;

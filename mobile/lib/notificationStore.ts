@@ -7,7 +7,8 @@ type NotifType =
     | 'review'
     | 'general'
     | 'security'
-    | 'rider_application';
+    | 'rider_application'
+    | 'feedback';
 
 export type Notification = {
     id: string;

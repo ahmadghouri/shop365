@@ -1,6 +1,7 @@
 import { Text, View } from 'react-native';
 import { PackageOpen } from 'lucide-react-native';
 import { ProductCard } from '@/components/reusable/ProductCard';
+import type { ClosedShop } from '@/components/checkout/ShopClosedModal';
 import { AppColors } from '@/components/reusable/colors';
 
 export type GridProduct = {
@@ -22,9 +23,11 @@ export type GridProduct = {
 type ProviderProductGridProps = {
     products: GridProduct[];
     onProductPress?: (p: GridProduct) => void;
+    /** Set when this shop can't take orders right now. */
+    closed?: ClosedShop | null;
 };
 
-export function ProviderProductGrid({ products, onProductPress }: ProviderProductGridProps) {
+export function ProviderProductGrid({ products, onProductPress, closed }: ProviderProductGridProps) {
     if (products.length === 0) {
         return (
             <View className="items-center px-5 py-12">
@@ -55,6 +58,7 @@ export function ProviderProductGrid({ products, onProductPress }: ProviderProduc
                                     <ProductCard
                                         productId={p.id}
                                         raw={p.raw}
+                                        closed={closed}
                                         name={p.name}
                                         store={p.store}
                                         price={p.price}

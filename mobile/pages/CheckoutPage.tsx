@@ -25,6 +25,7 @@ import { useKeyboardAwareScroll } from '@/lib/useKeyboardAwareScroll';
 import { useAddresses } from '@/api/addresses/useAddressQueries';
 import { useCartStore } from '@/lib/cartStore';
 import { placeOrder } from '@/api/orders/order.service';
+import { ShopClosedModal, closedShopsFromError, fetchClosedShops, type ClosedShop } from '@/components/checkout/ShopClosedModal';
 import type { Address } from '@/api/addresses/address.service';
 
 type CheckoutPageProps = {
@@ -54,6 +55,7 @@ export function CheckoutPage({ onBack, onSuccess, excludeVendorIds = [] }: Check
     const { keyboard, scrollProps } = useKeyboardAwareScroll();
     const [placing, setPlacing] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
+    const [closedShops, setClosedShops] = useState<ClosedShop[] | null>(null);
     const [showAddressModal, setShowAddressModal] = useState(false);
 
     const excludeSet = new Set(excludeVendorIds);
@@ -74,6 +76,22 @@ export function CheckoutPage({ onBack, onSuccess, excludeVendorIds = [] }: Check
     const total = subtotal - voucher.discount + delivery;
     const canPlace = !!selectedAddressId && vendors.length > 0 && !vendors.some(isBelowMinimum) && paymentReady(payment, proof);
 
+    // Warn as soon as the page opens if a shop in this order is closed.
+    const [closedWhen, setClosedWhen] = useState<'order' | 'checkout'>('order');
+    const vendorIdsKey = vendors.map((v) => v.id).sort().join(',');
+    useEffect(() => {
+        let active = true;
+        fetchClosedShops(vendorIdsKey.split(',')).then((closed) => {
+            if (active && closed.length) {
+                setClosedWhen('checkout');
+                setClosedShops(closed);
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [vendorIdsKey]);
+
     const handlePlaceOrder = async () => {
         setPlacing(true);
         try {
@@ -92,6 +110,12 @@ export function CheckoutPage({ onBack, onSuccess, excludeVendorIds = [] }: Check
         } catch (err: any) {
             // The voucher may have expired or been used meanwhile: show the current list.
             if (voucher.code) voucher.refresh();
+            const closed = closedShopsFromError(err);
+            if (closed) {
+                setClosedWhen('order');
+                setClosedShops(closed);
+                return;
+            }
             Alert.alert(
                 'Could not place order',
                 err?.response?.data?.message || err?.message || 'Please try again.'
@@ -136,6 +160,8 @@ export function CheckoutPage({ onBack, onSuccess, excludeVendorIds = [] }: Check
 
                 <PlaceOrderBar total={total} enabled={canPlace} placing={placing} onPress={handlePlaceOrder} />
             </SafeAreaView>
+
+            <ShopClosedModal shops={closedShops} when={closedWhen} onClose={() => setClosedShops(null)} />
 
             <OrderSuccessModal
                 visible={showSuccess}

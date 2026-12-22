@@ -8,7 +8,7 @@
 
       <Sheet :open="mobileSidebarOpen" @update:open="mobileSidebarOpen = $event">
         <SheetContent side="left" class="w-64 p-0">
-          <AppSidebar @update:collapsed="mobileSidebarOpen = false" />
+          <AppSidebar @update:collapsed="mobileSidebarOpen = false" @navigate="mobileSidebarOpen = false" />
         </SheetContent>
       </Sheet>
 

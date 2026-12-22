@@ -21,6 +21,8 @@ export type RiderOrder = {
     _id: string;
     total_price: number;
     delivery_fee: number;
+    /** What the rider gets: 0 when they deliver for their own shop. Older servers leave it out. */
+    rider_earning?: number;
     status: string;
     /** Before pickup: 'accepted' (heading to shop) / 'at_shop'. */
     rider_stage?: 'accepted' | 'at_shop' | null;
@@ -125,6 +127,8 @@ export type RiderHistoryOrder = {
     status: string;
     total_price: number;
     delivery_fee: number;
+    /** What the rider gets: 0 when they deliver for their own shop. Older servers leave it out. */
+    rider_earning?: number;
     createdAt: string;
     delivered_at: string | null;
     dropped_at: string | null;
@@ -192,3 +196,7 @@ export function useRiderWallet(enabled = true) {
         staleTime: 60_000,
     });
 }
+
+/** The rider's pay for an order: the delivery fee, unless the server says otherwise. */
+export const earningOf = (order: { delivery_fee: number; rider_earning?: number }) =>
+    order.rider_earning ?? (order.delivery_fee || 0);

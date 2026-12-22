@@ -12,7 +12,10 @@ export const shopImage = (business) => {
 };
 
 export const businessApi = {
-  getAll: () => http.get(ENDPOINTS.BUSINESSES),
+  /** `params.include_inactive`: also list shops set to inactive (admins only, the server checks). */
+  getAll: (params) => http.get(ENDPOINTS.BUSINESSES, { params }),
+  /** Which of these shops can't take an order now → { shops: [{ id, name, reason, opening_time, closing_time }] } */
+  closedCheck: (ids) => http.get(`${ENDPOINTS.BUSINESSES}/closed-check`, { params: { ids: ids.join(",") } }),
   getById: (id, params) => http.get(ENDPOINTS.BUSINESS(id), { params }),
   /** One page of a shop's products: { page, per_page, type, search } → { types, products, pagination } */
   getCatalog: (id, params) => http.get(`${ENDPOINTS.BUSINESS(id)}/catalog`, { params }),
@@ -46,4 +49,6 @@ export const businessApi = {
   getStats: (params) => http.get(ENDPOINTS.ADMIN_BUSINESS_STATS, { params }),
   getOwn: () => http.get(ENDPOINTS.RESTAURANT_BUSINESS),
   updateOwn: (data) => http.put(ENDPOINTS.RESTAURANT_BUSINESS, data),
+  /** Close the shop right now (true) or open it again (false), whatever the hours say. */
+  setOwnClosed: (isClosed) => http.put(ENDPOINTS.RESTAURANT_BUSINESS_CLOSED, { is_closed: isClosed }),
 };

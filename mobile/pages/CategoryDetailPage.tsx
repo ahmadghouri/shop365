@@ -21,6 +21,7 @@ import { CategoryProviders } from '@/components/provider-detail/CategoryProvider
 import { CategoryShopsPage } from './CategoryShopsPage';
 import { useCategoryProductsPaged } from '@/api/home/useHomeQueries';
 import { API_BASE_URL } from '@/api/client';
+import { useClosedShops, productBusinessId } from '@/api/provider/useClosedShops';
 
 type Product = {
     id: string;
@@ -35,6 +36,7 @@ type Product = {
     tag?: string;
     /** Raw API product (sizes / extras for the quick-add popup). */
     raw?: any;
+    businessId?: string;
 };
 
 type CategoryDetailPageProps = {
@@ -161,10 +163,12 @@ export function CategoryDetailPage({
                     imageUri,
                     image: imageUri ? { uri: imageUri } : undefined,
                     raw: product,
+                    businessId: productBusinessId(product),
                 };
             }),
         [data?.products]
     );
+    const closedShops = useClosedShops(products.map((p) => p.businessId));
 
     if (showAllShops) {
         return (
@@ -288,6 +292,7 @@ export function CategoryDetailPage({
                                                     key={row[0].id}
                                                     productId={row[0].id}
                                                     raw={row[0].raw}
+                                                    closed={closedShops[row[0].businessId || '']}
                                                     name={row[0].name}
                                                     store={row[0].store}
                                                     price={row[0].price}
@@ -309,6 +314,7 @@ export function CategoryDetailPage({
                                                     key={row[1].id}
                                                     productId={row[1].id}
                                                     raw={row[1].raw}
+                                                    closed={closedShops[row[1].businessId || '']}
                                                     name={row[1].name}
                                                     store={row[1].store}
                                                     price={row[1].price}

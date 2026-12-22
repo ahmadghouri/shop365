@@ -1,7 +1,11 @@
 const Order = require("./order.model");
+const { closedShopInfo } = require("../businesses/shop-hours");
 const OrderItem = require("./order-item.model");
 const { resolveOptions, unitPrice } = require("./pricing");
+const { takeStock, putBack, targetKey, restockCancelledOrder } = require("./order-stock");
+const logger = require("../../config/logger");
 const Cart = require("../cart/cart.model");
+const { MAX_CART_QUANTITY } = require("../cart/cart.rules");
 const Product = require("../products/product.model");
 const Business = require("../businesses/business.model");
 const Voucher = require("../vouchers/voucher.model");
@@ -167,6 +171,17 @@ class OrderService {
    */
   async createOrders(userId, sourceItems, data, opts = {}) {
     const cartItems = sourceItems;
+    // Carts saved before quantities were checked may hold 0, negatives or fractions.
+    const badItem = cartItems.find(
+      (i) => !Number.isInteger(i.quantity) || i.quantity < 1 || i.quantity > MAX_CART_QUANTITY,
+    );
+    if (badItem) {
+      const title = badItem.product_id?.title || "an item";
+      throw Object.assign(
+        new Error(`The quantity of ${title} must be a whole number from 1 to ${MAX_CART_QUANTITY}`),
+        { statusCode: 422 },
+      );
+    }
     const excludedIds = new Set(
       (data.excluded_business_ids || []).map((id) => String(id)),
     );
@@ -187,6 +202,23 @@ class OrderService {
       const err = new Error("Nothing to place an order for");
       err.statusCode = 400;
       throw err;
+    }
+
+    // No orders for shops that are closed (hours or "Close shop now") or that
+    // the admin set to inactive. The app shows the details in a popup.
+    const closedShops = Object.values(groups)
+      .map(({ business }) => closedShopInfo(business))
+      .filter(Boolean);
+    if (closedShops.length) {
+      const names = closedShops.map((s) => s.name).join(", ");
+      throw Object.assign(
+        new Error(
+          closedShops.length === 1
+            ? `${names} is closed right now`
+            : `These shops are closed right now: ${names}`,
+        ),
+        { statusCode: 422, errorCode: "SHOP_CLOSED", details: { shops: closedShops } },
+      );
     }
 
     // Validate voucher
@@ -276,90 +308,120 @@ class OrderService {
       const subtotals = {};
       for (const [bid, group] of Object.entries(groups)) subtotals[bid] = lineSubtotal(group.items);
       voucherFor = priceVoucher(voucher, userId, subtotals);
-      // Claimed before any order exists, so a lost race creates nothing.
-      if (isPersonalVoucher) await claimPersonalVoucher(voucher);
+    }
+
+    // Take POS-tracked stock before creating anything: when an item is short this
+    // throws 409 and nothing is created (untracked items are not touched).
+    const stock = await takeStock(
+      [...priced].map(([item, { variant }]) => ({
+        product: item.product_id,
+        sizeId: variant?.id || null,
+        quantity: item.quantity,
+      })),
+    );
+    const stockKeyOf = (item) =>
+      targetKey(String(item.product_id._id || item.product_id), priced.get(item).variant?.id);
+    const placedKeys = new Set();
+
+    // Claimed before any order exists, so a lost race creates nothing.
+    if (isPersonalVoucher) {
+      try {
+        await claimPersonalVoucher(voucher);
+      } catch (error) {
+        await putBack(stock.taken);
+        throw error;
+      }
     }
 
     // Pass 2: all validations passed — now create orders
-    for (const [businessId, group] of Object.entries(groups)) {
-      const items = group.items;
-      const subtotal = lineSubtotal(items);
-      const deliveryFee = Number(group.business?.delivery_fee) || 0;
+    try {
+      for (const [businessId, group] of Object.entries(groups)) {
+        const items = group.items;
+        const subtotal = lineSubtotal(items);
+        const deliveryFee = Number(group.business?.delivery_fee) || 0;
 
-      const useVoucher = voucherFor?.shop === businessId;
-      const voucherDiscount = useVoucher ? voucherFor.discount : 0;
-      if (useVoucher && !isPersonalVoucher) {
-        await VoucherUsage.create({ voucher_id: voucher._id, user_id: userId });
-      }
-
-      const total =
-        Math.max(0, subtotal - voucherDiscount) + deliveryFee;
-
-      const placedAt = new Date();
-      const deliveryMode = await decideDeliveryMode(group.business, chosenAddress);
-      const order = await Order.create({
-        user_id: userId,
-        total_price: total,
-        delivery_fee: deliveryFee,
-        voucher_id: useVoucher ? voucher._id : undefined,
-        voucher_discount: voucherDiscount,
-        discount_paid_by: !voucherDiscount ? null : isPersonalVoucher ? "platform" : "shop",
-        address_id: chosenAddress?._id || null,
-        payment_method: paymentMethod,
-        payment_screenshot: paymentScreenshot,
-        delivery_mode: deliveryMode,
-        estimated_delivery_at: estimateDeliveryAt("pending", placedAt),
-        status_history: [{ status: "pending", at: placedAt }],
-      }).catch(async (error) => {
-        // Give the voucher back unless an earlier order of this batch used it.
-        if (isPersonalVoucher && !orders.some((o) => o.voucher_id)) {
-          await releasePersonalVoucher(voucher._id);
+        const useVoucher = voucherFor?.shop === businessId;
+        const voucherDiscount = useVoucher ? voucherFor.discount : 0;
+        if (useVoucher && !isPersonalVoucher) {
+          await VoucherUsage.create({ voucher_id: voucher._id, user_id: userId });
         }
-        throw error;
-      });
 
-      await OrderItem.insertMany(
-        items.map((i) => {
-          const { variant, extras, unit } = priced.get(i);
-          return {
-            order_id: order._id,
-            product_id: i.product_id._id || i.product_id,
-            price: unit,
-            quantity: i.quantity,
-            ...(variant ? { variant } : {}),
-            ...(extras.length ? { extras } : {}),
-          };
-        }),
-      );
+        const total =
+          Math.max(0, subtotal - voucherDiscount) + deliveryFee;
 
-      // Link prescription
-      const presc = opts.linkPrescription && await Perscription.findOne({
-        user_id: userId,
-        order_id: { $exists: false },
-        status: "pending",
-      });
-      if (presc) {
-        presc.order_id = order._id;
-        await presc.save();
+        const placedAt = new Date();
+        const deliveryMode = await decideDeliveryMode(group.business, chosenAddress);
+        const order = await Order.create({
+          user_id: userId,
+          business_id: businessId,
+          total_price: total,
+          delivery_fee: deliveryFee,
+          voucher_id: useVoucher ? voucher._id : undefined,
+          voucher_discount: voucherDiscount,
+          discount_paid_by: !voucherDiscount ? null : isPersonalVoucher ? "platform" : "shop",
+          address_id: chosenAddress?._id || null,
+          payment_method: paymentMethod,
+          payment_screenshot: paymentScreenshot,
+          delivery_mode: deliveryMode,
+          estimated_delivery_at: estimateDeliveryAt("pending", placedAt),
+          status_history: [{ status: "pending", at: placedAt }],
+        }).catch(async (error) => {
+          // Give the voucher back unless an earlier order of this batch used it.
+          if (isPersonalVoucher && !orders.some((o) => o.voucher_id)) {
+            await releasePersonalVoucher(voucher._id);
+          }
+          throw error;
+        });
+
+        await OrderItem.insertMany(
+          items.map((i) => {
+            const { variant, extras, unit } = priced.get(i);
+            return {
+              order_id: order._id,
+              product_id: i.product_id._id || i.product_id,
+              price: unit,
+              quantity: i.quantity,
+              ...(variant ? { variant } : {}),
+              ...(extras.length ? { extras } : {}),
+              stock_decremented: stock.keys.has(stockKeyOf(i)),
+            };
+          }),
+        );
+        for (const i of items) placedKeys.add(stockKeyOf(i));
+
+        // Link prescription
+        const presc = opts.linkPrescription && await Perscription.findOne({
+          user_id: userId,
+          order_id: { $exists: false },
+          status: "pending",
+        });
+        if (presc) {
+          presc.order_id = order._id;
+          await presc.save();
+        }
+
+        orders.push(order);
+
+        // Tell the shop right away (saved notification + live socket + push).
+        const itemCount = items.reduce((s, i) => s + i.quantity, 0);
+        notifyBusinessStaff(businessId, {
+          type: "new_order",
+          title: "New order 🛎️",
+          body: `Order #${order._id.toString().slice(-6).toUpperCase()} · ${itemCount} item${itemCount === 1 ? "" : "s"} · Rs ${Math.round(total).toLocaleString()}`,
+          reference_id: order._id,
+          reference_type: "order",
+          metadata: { total: Math.round(total), items: itemCount },
+        });
+
+        // Goes straight to the platform pool → tell the platform riders now.
+        if (deliveryMode !== "restaurant") {
+          alertPlatformRiders(newOrderAlert(order, group.business?.name));
+        }
       }
-
-      orders.push(order);
-
-      // Tell the shop right away (saved notification + live socket + push).
-      const itemCount = items.reduce((s, i) => s + i.quantity, 0);
-      notifyBusinessStaff(businessId, {
-        type: "new_order",
-        title: "New order 🛎️",
-        body: `Order #${order._id.toString().slice(-6).toUpperCase()} · ${itemCount} item${itemCount === 1 ? "" : "s"} · Rs ${Math.round(total).toLocaleString()}`,
-        reference_id: order._id,
-        reference_type: "order",
-        metadata: { total: Math.round(total), items: itemCount },
-      });
-
-      // Goes straight to the platform pool → tell the platform riders now.
-      if (deliveryMode !== "restaurant") {
-        alertPlatformRiders(newOrderAlert(order, group.business?.name));
-      }
+    } catch (error) {
+      // Give back the stock of every line whose order was not created.
+      await putBack(stock.taken.filter((t) => !placedKeys.has(t.key)));
+      throw error;
     }
 
     // Notify user — one notification for the batch
@@ -561,7 +623,14 @@ class OrderService {
     };
   }
 
-  async updateOrderStatus(orderId, status) {
+  /**
+   * Changes an order's status and tells everyone involved. Optional `opts` (POS partner
+   * API): `from` guards the write atomically to those current statuses of
+   * `businessId`'s order (null when nothing matches), `reason` is stored as the
+   * cancel reason.
+   */
+  async updateOrderStatus(orderId, status, opts = {}) {
+    const { from, businessId, reason } = opts;
     const changedAt = new Date();
     const update = {
       status,
@@ -577,11 +646,24 @@ class OrderService {
         update["rider_cancel.status"] = "resolved";
         update["rider_cancel.resolution"] = "cancelled";
       }
+      if (reason !== undefined) update.cancel_reason = reason;
     }
 
-    const order = await Order.findByIdAndUpdate(orderId, update, {
-      returnDocument: "after",
-    });
+    const options = { returnDocument: "after" };
+    const order = from
+      ? await Order.findOneAndUpdate(
+          { _id: orderId, business_id: businessId, status: { $in: from } },
+          update,
+          options,
+        )
+      : await Order.findByIdAndUpdate(orderId, update, options);
+
+    // Every cancel path (provider, admin, POS) puts tracked stock back, once.
+    if (order && status === "cancelled") {
+      await restockCancelledOrder(order._id).catch((err) =>
+        logger.error({ err, order_id: String(order._id) }, "Restock after cancel failed"),
+      );
+    }
 
     if (order && status === "delivered") onOrderDelivered(order);
     // Cancelled before delivery → the customer gets a referral voucher back.

@@ -17,7 +17,8 @@ export const useBusinessStore = defineStore("business", {
         // Use queryClient to fetch and cache
         const data = await queryClient.fetchQuery({
           queryKey: QUERY_KEYS.BUSINESSES,
-          queryFn: () => businessApi.getAll().then((r) => r.data.data),
+          // Admins also get inactive shops; customer pages filter them out.
+          queryFn: () => businessApi.getAll({ include_inactive: true }).then((r) => r.data.data),
         });
         this.businesses = data;
       } catch (error) {

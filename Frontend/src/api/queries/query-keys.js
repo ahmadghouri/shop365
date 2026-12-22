@@ -45,6 +45,9 @@ export const QUERY_KEYS = {
   // Vouchers
   VOUCHERS: ["vouchers"],
 
+  // App feedback
+  ADMIN_FEEDBACK: (params) => ["adminFeedback", params],
+
   // Referrals
   ADMIN_REFERRALS: (params) => ["adminReferrals", params],
   REFERRAL_SETTINGS: ["referralSettings"],
@@ -64,8 +67,9 @@ export const QUERY_KEYS = {
   ADMIN_RECENT_USERS: ["adminRecentUsers"],
   ADMIN_VENDORS: ["adminVendors"],
 
-  // POS Products
-  POS_PRODUCTS: (params) => ["posProducts", params],
+  // Grocery POS connection (never holds the key itself)
+  POS_CONNECTION: (businessId) => ["posConnection", businessId],
+  OWN_POS_CONNECTION: ["ownPosConnection"],
 
   // Internship
   INTERNSHIP_APPS: ["internshipApps"],

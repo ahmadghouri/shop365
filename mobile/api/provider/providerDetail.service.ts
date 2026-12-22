@@ -22,6 +22,8 @@ export type ProviderDetail = {
     address?: string;
     opening_time?: string;
     closing_time?: string;
+    /** The shop pressed "Close shop now": closed whatever the hours say. */
+    is_closed?: boolean;
     delivery_fee?: number;
     minimum_order?: number;
     discount?: number;

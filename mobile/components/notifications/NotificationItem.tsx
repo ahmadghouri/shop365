@@ -1,12 +1,12 @@
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
-import { Bell, ShoppingBag, Star, Tag, Truck, ShieldAlert } from "lucide-react-native";
+import { Bell, MessagesSquare, ShoppingBag, Star, Tag, Truck, ShieldAlert } from "lucide-react-native";
 import { GlassCard } from "@/components/reusable/GlassCard";
 import { LottieIcon } from "@/components/reusable/LottieIcon";
 import { isFoodShop } from "@/lib/shopType";
 import { AppColors } from "@/components/reusable/colors";
 import type { Notification } from "@/lib/notificationStore";
 
-type NotifType = "order" | "promo" | "delivery" | "review" | "general" | "security";
+type NotifType = "order" | "promo" | "delivery" | "review" | "general" | "security" | "feedback";
 
 const TYPE_META: Record<NotifType, { Icon: any; bg: string; color: string }> = {
   order: { Icon: ShoppingBag, bg: "#FEF9C3", color: "#B45309" },
@@ -15,6 +15,7 @@ const TYPE_META: Record<NotifType, { Icon: any; bg: string; color: string }> = {
   review: { Icon: Star, bg: "#FEE2E2", color: "#B91C1C" },
   general: { Icon: Bell, bg: "#F1F5F9", color: "#475569" },
   security: { Icon: ShieldAlert, bg: "#FEF2F2", color: "#DC2626" },
+  feedback: { Icon: MessagesSquare, bg: "#EDE9FE", color: "#6D28D9" },
 };
 
 export type NotificationItemProps = {

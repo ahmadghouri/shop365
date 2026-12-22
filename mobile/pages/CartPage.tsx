@@ -8,6 +8,7 @@ import { MonthlyGroceryBanner } from '@/components/cart/MonthlyGroceryBanner';
 import { CartEmptyState } from '@/components/cart/CartEmptyState';
 import { CartOrderSummary } from '@/components/cart/CartOrderSummary';
 import { CartCheckoutBar } from '@/components/cart/CartCheckoutBar';
+import { ShopClosedModal, fetchClosedShops, type ClosedShop } from '@/components/checkout/ShopClosedModal';
 import { MinimumOrderNotMetModal } from '@/components/cart/MinimumOrderNotMetModal';
 import { useMonthlyGroceryCards } from '@/api/monthly-grocery/useMonthlyGroceryQueries';
 import { useCartStore } from '@/lib/cartStore';
@@ -33,6 +34,10 @@ export function CartPage({ onBack, onCheckout, onMonthlyGrocery }: CartPageProps
     const [selectedCardId, setSelectedCardId] = useState('');
     const [showCardSelector, setShowCardSelector] = useState(false);
     const [minimumOpen, setMinimumOpen] = useState(false);
+    const [checking, setChecking] = useState(false);
+    const [closedShops, setClosedShops] = useState<ClosedShop[] | null>(null);
+    // Shops already left out (closed ones) when the minimum-order popup opens.
+    const [leftOut, setLeftOut] = useState<string[]>([]);
 
     useEffect(() => {
         if (!selectedCardId && monthlyCards.length > 0) setSelectedCardId(monthlyCards[0]._id);
@@ -44,20 +49,39 @@ export function CartPage({ onBack, onCheckout, onMonthlyGrocery }: CartPageProps
     const vendorSummaries = getVendorSummaries();
     const total = getTotal();
     const blockedVendors = vendorSummaries.filter(
-        (v) => v.minimumOrder > 0 && v.subtotal < v.minimumOrder
+        (v) => v.minimumOrder > 0 && v.subtotal < v.minimumOrder && !leftOut.includes(v.businessId)
     );
 
-    const handleCheckout = () => {
-        if (blockedVendors.length > 0) {
+    /** Go to checkout without `excluded` shops, after the minimum-order check. */
+    const proceed = (excluded: string[]) => {
+        const blocked = vendorSummaries.filter(
+            (v) => v.minimumOrder > 0 && v.subtotal < v.minimumOrder && !excluded.includes(v.businessId)
+        );
+        if (blocked.length > 0) {
+            setLeftOut(excluded);
             setMinimumOpen(true);
             return;
         }
-        onCheckout?.();
+        onCheckout?.(excluded.length ? excluded : undefined);
     };
+
+    const handleCheckout = async () => {
+        setChecking(true);
+        const closed = await fetchClosedShops(vendorSummaries.map((v) => v.businessId));
+        setChecking(false);
+        if (closed.length) {
+            setClosedShops(closed);
+            return;
+        }
+        proceed([]);
+    };
+
+    const closedIds = (closedShops ?? []).map((s) => s.id);
+    const someShopsOpen = vendorSummaries.some((v) => !closedIds.includes(v.businessId));
 
     const proceedWithoutBlocked = () => {
         setMinimumOpen(false);
-        onCheckout?.(blockedVendors.map((v) => v.businessId));
+        onCheckout?.([...leftOut, ...blockedVendors.map((v) => v.businessId)]);
     };
 
     return (
@@ -109,8 +133,22 @@ export function CartPage({ onBack, onCheckout, onMonthlyGrocery }: CartPageProps
                 </ScrollView>
 
                 {items.length > 0 && (
-                    <CartCheckoutBar total={total} onCheckout={handleCheckout} />
+                    <CartCheckoutBar total={total} onCheckout={handleCheckout} loading={checking} />
                 )}
+
+                <ShopClosedModal
+                    shops={closedShops}
+                    when="checkout"
+                    onClose={() => setClosedShops(null)}
+                    onContinueWithout={
+                        someShopsOpen
+                            ? () => {
+                                  setClosedShops(null);
+                                  proceed(closedIds);
+                              }
+                            : undefined
+                    }
+                />
 
                 <MinimumOrderNotMetModal
                     open={minimumOpen}

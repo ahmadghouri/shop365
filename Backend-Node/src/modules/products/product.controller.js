@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const { withProductFilters, pageParams, pageMeta, cleanTypes } = require('../../utils/product-pages');
 const Product = require('./product.model');
 const Business = require('../businesses/business.model');
+const { isAdmin, canSeeInactive, inactiveBusinessIds } = require('../businesses/business-visibility');
 const Category = require('../categories/category.model');
 const User = require('../users/user.model');
 const { successResponse } = require('../../utils/api-response');
@@ -41,10 +42,45 @@ function normalizeProductOptions(input, label) {
     if (!name || !Number.isFinite(price) || price < 0) {
       return { error: `Every ${label.toLowerCase()} item requires a valid name and price` };
     }
-    normalized.push({ name, price });
+    // An existing row keeps its _id (POS links point at size ids).
+    const id = mongoose.isValidObjectId(option._id) ? String(option._id) : null;
+    normalized.push(id ? { _id: id, name, price } : { name, price });
   }
 
   return { value: normalized };
+}
+
+/** Drops the fields only the POS partner API may write, on the product and its sizes. */
+function omitPosFields(data) {
+  for (const field of Product.POS_FIELDS) delete data[field];
+  if (Array.isArray(data.sizes)) {
+    data.sizes = data.sizes.map((size) => {
+      if (!size || typeof size !== 'object') return size;
+      const clean = { ...size };
+      for (const field of Product.POS_FIELDS) delete clean[field];
+      return clean;
+    });
+  }
+}
+
+/**
+ * Edited sizes keep their identity: a row matches an existing size by _id, else by name
+ * (trimmed, any case; each existing size used once). A matched size keeps its _id and POS
+ * fields and takes only the new name and price; other rows are new sizes, and sizes not
+ * sent are removed.
+ */
+function mergeSizes(existing, incoming) {
+  const used = new Set();
+  const free = (size) => !used.has(String(size._id));
+  const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  return incoming.map((row) => {
+    const match =
+      (row._id && existing.find((s) => free(s) && String(s._id) === row._id)) ||
+      existing.find((s) => free(s) && sameName(s.name, row.name));
+    if (!match) return { name: row.name, price: row.price };
+    used.add(String(match._id));
+    return { ...match.toObject(), name: row.name, price: row.price };
+  });
 }
 
 function normalizeImageField(data) {
@@ -63,8 +99,13 @@ async function index(req, res, next) {
         { type: { $regex: req.query.search, $options: 'i' } },
       ];
     }
+    // Leave out products of shops the admin set to inactive.
+    if (!isAdmin(req.user)) {
+      const hidden = await inactiveBusinessIds();
+      if (hidden.length) filter.$and = [{ business_id: { $nin: hidden } }];
+    }
     const products = await Product.find(filter)
-      .select('_id title image price business_id is_active')
+      .select('_id title image price business_id is_active track_stock stock_quantity')
       .populate('business_id')
       .sort({ createdAt: -1 });
     successResponse(res, products, 'products');
@@ -76,6 +117,7 @@ async function store(req, res, next) {
     const business = await Business.findOne({ name: req.body.business });
     if (!business) return res.status(404).json({ message: 'Business not found' });
     const data = { ...req.body, business_id: business._id, price: parseFloat(req.body.price) };
+    omitPosFields(data);
     normalizeImageField(data);
     const product = await Product.create(data);
     successResponse(res, product, 'Product created');
@@ -94,6 +136,10 @@ async function show(req, res, next) {
       status: true,
     }).populate('business_id', 'name image status delivery_fee minimum_order');
     if (!product) return res.status(404).json({ message: 'Product not found' });
+    const shop = product.business_id;
+    if (shop?.status === 'inactive' && !canSeeInactive(req.user, shop._id)) {
+      return res.status(404).json({ message: 'This shop is not available right now' });
+    }
     successResponse(res, product, 'Product details');
   } catch (error) { next(error); }
 }
@@ -106,6 +152,7 @@ async function update(req, res, next) {
     const data = { ...(req.body || {}) };
     delete data._method;
     delete data.business_id;
+    omitPosFields(data);
 
     for (const [field, label] of [['sizes', 'Sizes'], ['extras', 'Extras']]) {
       if (data[field] === undefined) continue;
@@ -115,6 +162,7 @@ async function update(req, res, next) {
       }
       data[field] = result.value;
     }
+    if (data.sizes) data.sizes = mergeSizes(product.sizes, data.sizes);
 
     if (data.price !== undefined) data.price = Number(data.price);
     if (req.file) {
@@ -206,12 +254,16 @@ async function randomProductsByBusiness(req, res, next) {
   try {
     const products = await Product.aggregate([
       { $match: { deleted_at: null, is_active: true } },
+      // Raw documents skip toJSON: drop the POS id here.
+      { $project: { pos_ref: 0, 'sizes.pos_ref': 0 } },
       { $sample: { size: 100 } },
       { $group: { _id: '$business_id', products: { $push: '$$ROOT' } } },
       { $project: { _id: 1, products: { $slice: ['$products', 3] } } },
       // Shop name with each group, so cards show the real shop (not a fallback).
       { $lookup: { from: 'businesses', localField: '_id', foreignField: '_id', as: 'business' } },
       { $addFields: { business: { $arrayElemAt: ['$business', 0] } } },
+      // Shops the admin set to inactive are hidden from customers.
+      { $match: { 'business.status': { $ne: 'inactive' } } },
       {
         $addFields: {
           business: { _id: '$business._id', name: '$business.name' },
@@ -291,12 +343,14 @@ async function addProduct(req, res, next) {
       business_id: req.user.business_id,
       price: parseFloat(req.body.price),
     };
+    omitPosFields(data);
     for (const [field, label] of [['sizes', 'Sizes'], ['extras', 'Extras']]) {
       const result = normalizeProductOptions(data[field] ?? [], label);
       if (result.error) {
         return res.status(422).json({ message: result.error });
       }
-      data[field] = result.value;
+      // A new product gets new option ids.
+      data[field] = result.value.map(({ name, price }) => ({ name, price }));
     }
     // Handle image from multer
     if (req.file) {

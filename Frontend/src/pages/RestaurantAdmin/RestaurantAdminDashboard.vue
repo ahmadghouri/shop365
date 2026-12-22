@@ -111,6 +111,10 @@
               {{ plainText(product.description) }}
             </p>
             <div class="mt-2 flex flex-wrap gap-1">
+              <Badge v-if="product.pos_managed" variant="default" class="text-[11px]">From POS</Badge>
+              <Badge v-if="product.pos_managed && !productImageUrl(product)" variant="destructive" class="text-[11px]">
+                Needs photo
+              </Badge>
               <Badge v-if="product.type" variant="secondary" class="text-[11px]">{{ product.type }}</Badge>
               <Badge v-if="product.sizes?.length" variant="outline" class="text-[11px]">
                 {{ product.sizes.length }} size{{ product.sizes.length === 1 ? '' : 's' }}
@@ -118,6 +122,13 @@
               <Badge v-if="product.extras?.length" variant="outline" class="text-[11px]">
                 {{ product.extras.length }} extra{{ product.extras.length === 1 ? '' : 's' }}
               </Badge>
+            </div>
+            <div v-if="posStockLines(product).length" class="mt-2 text-xs text-muted-foreground">
+              <p v-for="line in posStockLines(product)" :key="line.label">
+                <span v-if="line.label">{{ line.label }} · </span>Stock (from POS):
+                <span class="font-semibold text-foreground">{{ line.qty }}</span>
+              </p>
+              <p class="text-[11px]">Stock comes from your POS</p>
             </div>
 
             <div class="mt-auto pt-4 space-y-2">
@@ -164,6 +175,9 @@
                 <span v-if="product.type">{{ product.type }}</span>
                 <span class="rounded-full px-1.5 font-semibold" :class="liveBadge(product).class">{{ liveBadge(product).label }}</span>
                 <span v-if="product.discount > 0" class="font-semibold text-red-500">{{ discountLabel(product) }}</span>
+              </p>
+              <p v-for="line in posStockLines(product)" :key="line.label" class="text-xs text-muted-foreground">
+                <span v-if="line.label">{{ line.label }} · </span>Stock (from POS): {{ line.qty }}
               </p>
             </div>
           </div>
@@ -445,7 +459,11 @@
             </div>
             <div class="min-w-0">
               <DialogTitle class="truncate">Edit {{ selectedProduct.title || 'product' }}</DialogTitle>
-              <DialogDescription>Changes show in the customer app after you save.</DialogDescription>
+              <DialogDescription v-if="selectedProduct.pos_managed">
+                Made by your POS: its name, sizes and prices come from the POS, so change them there.
+                Add the photo and description here, then switch it on.
+              </DialogDescription>
+              <DialogDescription v-else>Changes show in the customer app after you save.</DialogDescription>
             </div>
           </div>
         </DialogHeader>
@@ -624,6 +642,13 @@
                   </span>
                   <Switch :checked="!!selectedProduct.status" @update:checked="() => handleStatusToggle(selectedProduct)" />
                 </label>
+                <div v-if="posStockLines(selectedProduct).length" class="rounded-lg border px-4 py-3">
+                  <p v-for="line in posStockLines(selectedProduct)" :key="line.label" class="text-sm">
+                    <span v-if="line.label">{{ line.label }} · </span>Stock (from POS):
+                    <span class="font-semibold">{{ line.qty }}</span>
+                  </p>
+                  <p class="text-xs text-muted-foreground">Stock comes from your POS</p>
+                </div>
                 <label class="flex items-center justify-between rounded-lg border px-4 py-3">
                   <span>
                     <span class="flex items-center gap-2 text-sm font-medium"><Eye class="h-4 w-4" /> Show in app</span>
@@ -748,6 +773,14 @@ const liveBadge = (p) =>
     : !p.status
       ? { label: "Out of stock", class: "bg-amber-500 text-white" }
       : { label: "Live", class: "bg-emerald-500 text-white" };
+
+// Stock of items linked to the shop's POS: read only here, the POS sends it.
+const posStockLines = (p) => [
+  ...(p?.track_stock ? [{ label: "", qty: Number(p.stock_quantity) || 0 }] : []),
+  ...(p?.sizes || [])
+    .filter((s) => s.track_stock)
+    .map((s) => ({ label: s.name, qty: Number(s.stock_quantity) || 0 })),
+];
 
 const finalPrice = (p) => {
   if (typeof p.final_price === "number") return p.final_price;
@@ -1021,7 +1054,9 @@ const loadProductDetails = () => {
     description: selectedProduct.value.description,
     type: selectedProduct.value.type,
     image: null,
+    // Sizes keep their _id so an edit does not break the POS links to them.
     sizes: (selectedProduct.value.sizes || []).map((size) => ({
+      ...(size._id ? { _id: size._id } : {}),
       name: size.name || "",
       price: size.price ?? "",
     })),
@@ -1069,7 +1104,7 @@ const cleanOptionRows = (rows, label) => {
       toast.error(`Every ${label} price must be a finite, nonnegative number.`);
       return null;
     }
-    cleaned.push({ name, price });
+    cleaned.push(row._id ? { _id: row._id, name, price } : { name, price });
   }
   return cleaned;
 };

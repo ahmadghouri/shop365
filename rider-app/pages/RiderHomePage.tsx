@@ -49,6 +49,7 @@ import {
     useUpdateRiderOrderStatus,
     type RiderOrder,
     type RiderOrderStatus,
+    earningOf,
 } from '@/lib/riderOrders';
 import { useRiderRealtime } from '@/lib/useRiderRealtime';
 import { loadAlertSound, prepareAlerts, registerPushToken, setAlertSound } from '@/lib/alerts';
@@ -723,7 +724,7 @@ function RequestCard({
     onAccept: () => void;
     onSkip: () => void;
 }) {
-    const earn = order.delivery_fee || 0;
+    const earn = earningOf(order);
     return (
         <GlassCard className="mx-5 mb-3 rounded-[28px] p-5">
             <View className="flex-row items-start">

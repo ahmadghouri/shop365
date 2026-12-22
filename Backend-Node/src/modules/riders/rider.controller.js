@@ -8,6 +8,20 @@ const { UserRole } = require("../../common/enums");
 const { OrderStatus } = require("../../common/enums");
 const { hashPassword, comparePassword } = require("../../utils/password");
 const { generateToken } = require("../../utils/jwt");
+
+// A shop's own rider (delivery_mode "restaurant") is paid by the shop, which keeps the delivery
+// fee; only a Shop365 rider earns the fee. Fixed at delivery as `rider_earning`, except that
+// shop deliveries are always 0, also on orders delivered before this rule.
+const isShopDelivery = (order) => order.delivery_mode === "restaurant";
+const riderEarning = (order) =>
+  isShopDelivery(order) ? 0 : order.rider_earning ?? (order.delivery_fee || 0);
+const RIDER_EARNING = {
+  $cond: [
+    { $eq: ["$delivery_mode", "restaurant"] },
+    0,
+    { $ifNull: ["$rider_earning", { $ifNull: ["$delivery_fee", 0] }] },
+  ],
+};
 const { uploadToCloudinary } = require("../../utils/cloudinary-upload");
 const {
   notifyUser,
@@ -405,7 +419,7 @@ class RiderController {
       const tz = `${offsetMin >= 0 ? "+" : "-"}${String(Math.floor(Math.abs(offsetMin) / 60)).padStart(2, "0")}:${String(Math.abs(offsetMin) % 60).padStart(2, "0")}`;
 
       // Recorded amounts first; older orders fall back to the order fields.
-      const fee = { $ifNull: ["$rider_earning", { $ifNull: ["$delivery_fee", 0] }] };
+      const fee = RIDER_EARNING;
       const cash = { $ifNull: ["$cash_collected", { $ifNull: ["$total_price", 0] }] };
       const since = (d) => ({ $gte: ["$delivered_at", d] });
       const sumIf = (cond, value) => ({ $sum: { $cond: [cond, value, 0] } });
@@ -450,7 +464,7 @@ class RiderController {
             recent: [
               { $sort: { delivered_at: -1 } },
               { $limit: 20 },
-              { $project: { delivered_at: 1, delivery_fee: 1, total_price: 1, rider_earning: 1 } },
+              { $project: { delivered_at: 1, delivery_fee: 1, delivery_mode: 1, total_price: 1, rider_earning: 1 } },
             ],
           },
         },
@@ -496,7 +510,7 @@ class RiderController {
           recent: (agg?.recent || []).map((o) => ({
             order_id: o._id,
             delivered_at: o.delivered_at,
-            amount: o.rider_earning ?? o.delivery_fee ?? 0,
+            amount: riderEarning(o),
             order_total: o.total_price || 0,
             business_name: bizByOrder[o._id.toString()] || "",
           })),
@@ -540,7 +554,7 @@ class RiderController {
             $group: {
               _id: null,
               total_count: { $sum: 1 },
-              total_earnings: { $sum: { $ifNull: ["$rider_earning", { $ifNull: ["$delivery_fee", 0] }] } },
+              total_earnings: { $sum: RIDER_EARNING },
               today_count: {
                 $sum: { $cond: [{ $gte: ["$delivered_at", startOfToday] }, 1, 0] },
               },
@@ -548,7 +562,7 @@ class RiderController {
                 $sum: {
                   $cond: [
                     { $gte: ["$delivered_at", startOfToday] },
-                    { $ifNull: ["$rider_earning", { $ifNull: ["$delivery_fee", 0] }] },
+                    RIDER_EARNING,
                     0,
                   ],
                 },
@@ -580,6 +594,8 @@ class RiderController {
           status: o.status,
           total_price: o.total_price,
           delivery_fee: o.delivery_fee || 0,
+          // What the rider gets for it: 0 when the shop's own rider delivers.
+          rider_earning: riderEarning(o),
           createdAt: o.createdAt,
           delivered_at: delivered ? o.delivered_at : null,
           dropped_at: !delivered ? o.rider_cancel?.at || null : null,
@@ -699,6 +715,8 @@ class RiderController {
           _id: o._id,
           total_price: o.total_price,
           delivery_fee: o.delivery_fee || 0,
+          // What the rider gets for it: 0 when the shop's own rider delivers.
+          rider_earning: riderEarning(o),
           status: o.status,
           // accepted / at_shop before pickup, else null
           rider_stage: o.rider_stage || null,
@@ -978,8 +996,8 @@ class RiderController {
           set.delivered_at = changedAt;
           // Cash on delivery: the rider collected the order total.
           set.cash_collected = current.total_price;
-          // Earning is fixed now — the delivery fee charged on this order.
-          set.rider_earning = current.delivery_fee || 0;
+          // Earning is fixed now: the delivery fee, or 0 for the shop's own delivery.
+          set.rider_earning = isShopDelivery(current) ? 0 : current.delivery_fee || 0;
         }
         update = { $set: set, $push: { status_history: { status, at: changedAt } } };
       }

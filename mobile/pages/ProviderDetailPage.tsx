@@ -18,6 +18,7 @@ import { AppColors } from '@/components/reusable/colors';
 import { FilterChips } from '@/components/category/FilterChips';
 import { API_BASE_URL } from '@/api/client';
 import { useProviderCatalog, useProviderDetail, useProviderReviews } from '@/api/provider/useProviderDetail';
+import { useClosedShops } from '@/api/provider/useClosedShops';
 import { ProviderBanner } from '@/components/provider-detail/ProviderBanner';
 import { ProviderInfoCard } from '@/components/provider-detail/ProviderInfoCard';
 import {
@@ -59,6 +60,7 @@ export function ProviderDetailPage({
     const scrollRef = useRef<ScrollView | null>(null);
 
     const { data: provider, isLoading, isError, refetch } = useProviderDetail(businessId);
+    const closedShop = useClosedShops([businessId])[businessId];
     const {
         data: reviews = [],
         isLoading: reviewsLoading,
@@ -309,6 +311,7 @@ export function ProviderDetailPage({
                                     discount={provider.discount || 0}
                                     openingTime={provider.opening_time}
                                     closingTime={provider.closing_time}
+                                    closedNow={provider.is_closed}
                                     deliveryTime={provider.delivery_time}
                                     onReviewsPress={enterReviewsOnly}
                                 />
@@ -353,6 +356,7 @@ export function ProviderDetailPage({
                                         <ProviderProductGrid
                                             products={products}
                                             onProductPress={onProductPress}
+                                            closed={closedShop}
                                         />
                                         {isFetchingNextPage && (
                                             <View className="items-center py-4">

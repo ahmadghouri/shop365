@@ -42,4 +42,4 @@ function cleanTypes(rawTypes) {
   )].sort((a, b) => a.localeCompare(b));
 }
 
-module.exports = { withProductFilters, pageParams, pageMeta, cleanTypes };
+module.exports = { escapeRegex, withProductFilters, pageParams, pageMeta, cleanTypes };

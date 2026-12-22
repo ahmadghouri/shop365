@@ -212,7 +212,7 @@
             class="glass-light cursor-pointer rounded-xl transition hover:bg-white/60"
             @click="handleBusinessClick(store)"
           >
-            <div class="relative aspect-[175/129] p-1.5" :class="{ 'opacity-60 grayscale': !isOpen(store.opening_time, store.closing_time) }">
+            <div class="relative aspect-[175/129] p-1.5" :class="{ 'opacity-60 grayscale': !isOpen(store.opening_time, store.closing_time, store.is_closed) }">
               <ShapeImage :src="shopImage(store)" :label="store.name" cover />
               <span v-if="store.discount > 0" class="absolute left-2.5 top-2.5 rounded-full bg-red-500 px-1.5 py-0.5 text-[9px] font-semibold text-white">
                 {{ store.discount }}% OFF
@@ -226,8 +226,8 @@
             <div class="px-2 pb-2 pt-2">
               <p class="truncate text-sm font-medium text-[#111827]">{{ store.name }}</p>
               <p class="mt-0.5 truncate text-[11px] font-light text-slate-400">
-                <span :class="isOpen(store.opening_time, store.closing_time) ? 'text-emerald-600' : 'text-slate-500'">
-                  {{ isOpen(store.opening_time, store.closing_time) ? 'Open' : `Closed · opens ${formatTime(store.opening_time)}` }}
+                <span :class="isOpen(store.opening_time, store.closing_time, store.is_closed) ? 'text-emerald-600' : 'text-slate-500'">
+                  {{ isOpen(store.opening_time, store.closing_time, store.is_closed) ? 'Open' : store.is_closed ? 'Closed for now' : `Closed · opens ${formatTime(store.opening_time)}` }}
                 </span>
                 <template v-if="store.delivery_time"> · {{ deliveryTimeLabel(store.delivery_time) }}</template>
               </p>
@@ -263,6 +263,8 @@
             :original-price="p.originalPrice || 0"
             :discount="p.discount || 0"
             :discount-type="p.discountType"
+            :sold-out="p.soldOut"
+            :closed="p.closed"
             @open="openProduct(p)"
           />
         </div>
@@ -564,6 +566,7 @@ import { ref, reactive, computed, onMounted, onBeforeUnmount } from "vue";
 import moment from "moment-timezone";
 import ShapeImage from "../components/home/ShapeImage.vue";
 import ProductCard from "../components/home/ProductCard.vue";
+import { isSoldOut } from "@/lib/stock";
 import http from "@/api/http";
 import { useCartStore } from "../store/cartStore";
 import { useRouter } from "vue-router";
@@ -642,7 +645,7 @@ const submitInternshipApplication = async () => {
 };
 
 const handleBusinessClick = (category) => {
-  if (!isOpen(category.opening_time, category.closing_time)) {
+  if (!isOpen(category.opening_time, category.closing_time, category.is_closed)) {
     showStoreClosedPopup.value = true;
     pendingBusinessId.value = category.id;
     pendingBusinessName.value = category.name;
@@ -726,7 +729,7 @@ const featuredStore = computed(() => {
   if (!withDiscount.length) return null;
   return [...withDiscount].sort(
     (a, b) =>
-      Number(isOpen(b.opening_time, b.closing_time)) - Number(isOpen(a.opening_time, a.closing_time)) ||
+      Number(isOpen(b.opening_time, b.closing_time, b.is_closed)) - Number(isOpen(a.opening_time, a.closing_time, a.is_closed)) ||
       Number(b.discount) - Number(a.discount)
   )[0];
 });
@@ -740,7 +743,17 @@ const productPrice = (p) => {
 
 const products = computed(() => {
   const names = {};
-  (businessStore.businesses || []).forEach((b) => (names[String(b._id || b.id)] = b.name));
+  const shops = {};
+  (businessStore.businesses || []).forEach((b) => {
+    names[String(b._id || b.id)] = b.name;
+    shops[String(b._id || b.id)] = b;
+  });
+  // Short "Closed" reason for the card ("" while the shop is open or unknown).
+  const closedText = (b) => {
+    if (!b || isOpen(b.opening_time, b.closing_time, b.is_closed)) return "";
+    if (b.is_closed || !b.opening_time) return "Closed for now";
+    return `Opens ${formatTime(b.opening_time)}`;
+  };
   return randomGroups.value.flatMap((g) =>
     (g.products || []).map((p) => {
       const bid = String(p.business_id?._id || p.business_id || g._id || "");
@@ -755,6 +768,8 @@ const products = computed(() => {
         discount,
         discountType: p.discount_type || "percentage",
         imageUri: toUrl(p.image_url || p.image),
+        soldOut: isSoldOut(p),
+        closed: closedText(shops[bid]),
       };
     })
   );
@@ -786,7 +801,7 @@ onBeforeUnmount(() => clearInterval(bannerTimer));
 const promoImages = computed(() => categories.value.map((c) => c.imageUri).filter(Boolean).slice(0, 3));
 
 const openShopsCount = computed(
-  () => filteredRestaurants.value.filter((b) => isOpen(b.opening_time, b.closing_time)).length
+  () => filteredRestaurants.value.filter((b) => isOpen(b.opening_time, b.closing_time, b.is_closed)).length
 );
 
 // ---- Desktop hero ----
@@ -840,7 +855,9 @@ async function loadHomeExtras() {
 
 const deliveryTimeLabel = (t) => (/^\d+(\s*-\s*\d+)?$/.test(String(t).trim()) ? `${String(t).trim()} min` : t);
 
-const isOpen = (openingTime, closingTime) => {
+/** `closedNow`: the shop pressed "Close shop now", whatever its hours say. */
+const isOpen = (openingTime, closingTime, closedNow = false) => {
+  if (closedNow) return false;
   if (!openingTime || !closingTime) return true;
 
   const timezone = "Asia/Karachi";

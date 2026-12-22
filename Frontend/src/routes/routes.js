@@ -25,6 +25,7 @@ import UserAdmin from "../pages/Admin/User.vue";
 import CarouselImages from "../pages/Admin/CarouselImages.vue";
 import RestaurantAdminDashboard from "../pages/RestaurantAdmin/RestaurantAdminDashboard.vue";
 import ProviderSettings from "../pages/RestaurantAdmin/ProviderSettings.vue";
+import PosConnection from "../pages/RestaurantAdmin/PosConnection.vue";
 import OurStoreUsers from "../pages/Admin/OurStoreUsers.vue";
 import RestaurantOrder from "../pages/RestaurantAdmin/RestaurantOrder.vue";
 import BusinessReviews from "../pages/RestaurantAdmin/BusinessReviews.vue";
@@ -47,7 +48,6 @@ import InternshipApplications from "../pages/Admin/InternshipApplications.vue";
 import RiderApplications from "../pages/Admin/RiderApplications.vue";
 import RiderApplicationDetail from "../pages/Admin/RiderApplicationDetail.vue";
 import RiderCancellations from "../pages/Admin/RiderCancellations.vue";
-import PosProducts from "../pages/Admin/PosProducts.vue";
 import Riders from "../pages/RestaurantAdmin/Riders.vue";
 
 const routes = [
@@ -290,14 +290,6 @@ const routes = [
         },
       },
       {
-        path: "pos-products",
-        name: "PosProducts",
-        component: PosProducts,
-        meta: {
-          requiresAdminAuth: true,
-        },
-      },
-      {
         path: "sub-business",
         name: "Sub-Business",
         component: SubBusiness,
@@ -322,6 +314,16 @@ const routes = [
         },
       },
       {
+        path: "feedback",
+        name: "AppFeedback",
+        component: () => import("../pages/Admin/AppFeedback.vue"),
+        meta: {
+          title: "App Feedback",
+          requiresAdminAuth: true,
+          adminOnly: true,
+        },
+      },
+      {
         path: "referrals",
         name: "Referrals",
         component: () => import("../pages/Admin/Referrals.vue"),
@@ -343,6 +345,7 @@ const routes = [
         name: "TotalUsers",
         component: TotalUsers,
         meta: {
+          title: "All Users",
           requiresAdminAuth: true,
         },
       },
@@ -391,6 +394,16 @@ const routes = [
         name: "ProviderSettings",
         component: ProviderSettings,
         meta: {
+          title: "Business Settings",
+          requiresAdminAuth: true,
+        },
+      },
+      {
+        path: "pos-connection",
+        name: "PosConnection",
+        component: PosConnection,
+        meta: {
+          title: "POS Connection",
           requiresAdminAuth: true,
         },
       },
@@ -432,6 +445,7 @@ const routes = [
         component: Profile,
         meta: {
           requiresAuth: true,
+          title: "My Profile",
         },
       },
     ],

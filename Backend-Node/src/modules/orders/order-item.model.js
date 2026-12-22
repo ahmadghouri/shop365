@@ -15,6 +15,8 @@ const orderItemSchema = new mongoose.Schema({
     type: [{ _id: false, id: String, name: String, price: Number }],
     default: undefined,
   },
+  // True when placing the order took tracked stock for this line (put back on cancel).
+  stock_decremented: { type: Boolean, default: false },
 }, { timestamps: true });
 
 orderItemSchema.index({ order_id: 1 });

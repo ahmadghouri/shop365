@@ -50,6 +50,7 @@
               <div class="min-w-0 flex-1">
                 <p class="truncate text-[15px] font-semibold text-slate-950">{{ item.title }}</p>
                 <p v-if="item.options" class="truncate text-xs text-slate-500">{{ item.options }}</p>
+                <p v-if="item.outOfStock" class="text-xs font-semibold text-red-500">Out of stock: lower the quantity or remove it</p>
                 <p class="mt-0.5 text-sm font-semibold text-slate-900">
                   Rs {{ (item.unit * item.quantity).toLocaleString() }}
                   <span v-if="item.quantity > 1" class="text-xs font-normal text-slate-400">· Rs {{ item.unit.toLocaleString() }} each</span>
@@ -253,6 +254,52 @@
       </div>
     </Teleport>
 
+    <!-- Shop closed: the server refused the order -->
+    <Teleport to="body">
+      <div v-if="closedShops" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-6" @click.self="closedShops = null">
+        <div class="w-full max-w-sm rounded-[20px] bg-white p-6" role="dialog" aria-modal="true" aria-labelledby="shop-closed-title">
+          <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100">
+            <Store :size="24" color="#b77900" />
+          </span>
+          <p id="shop-closed-title" class="mt-4 text-center text-lg font-bold text-slate-900">
+            {{ closedShops.length > 1 ? "Some shops are closed" : "Shop is closed" }}
+          </p>
+          <p class="mt-1 text-center text-sm text-slate-500">
+            {{ closedWhen === "order" ? "Your order was not placed." : `You can't order from ${closedShops.length > 1 ? "these shops" : "this shop"} right now.` }}
+          </p>
+          <div class="mt-4 space-y-2.5">
+            <div v-for="s in closedShops" :key="s.id" class="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3">
+              <div class="flex items-center gap-2">
+                <p class="flex-1 truncate font-semibold text-slate-900">{{ s.name }}</p>
+                <span class="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">Closed</span>
+              </div>
+              <p class="mt-0.5 text-xs text-slate-500">{{ CLOSED_REASON[s.reason] || "Closed" }}</p>
+              <div v-if="s.reason !== 'inactive' && s.opening_time && s.closing_time" class="mt-2.5 grid grid-cols-2 gap-2">
+                <div class="rounded-xl bg-white px-3 py-2">
+                  <p class="text-[10px] text-slate-400">Opens</p>
+                  <p class="text-sm font-semibold text-slate-800">{{ s.opening_time }}</p>
+                </div>
+                <div class="rounded-xl bg-white px-3 py-2">
+                  <p class="text-[10px] text-slate-400">Closes</p>
+                  <p class="text-sm font-semibold text-slate-800">{{ s.closing_time }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="mt-6 flex flex-col gap-2">
+            <button v-if="closedWhen === 'order' && openGroupsLeft > 0" type="button" class="acc-grad h-12 w-full text-sm" :disabled="placing"
+              @click="placeOrder([...lastExcluded, ...closedShops.map((s) => s.id)])">
+              Order from the other shops
+            </button>
+            <button type="button" class="h-12 w-full rounded-full bg-slate-100 text-sm font-semibold text-slate-700 hover:bg-slate-200" @click="closedShops = null">
+              Got it
+            </button>
+          </div>
+          <p v-if="closedWhen === 'order' && openGroupsLeft > 0" class="mt-3 text-center text-xs text-slate-400">Items from closed shops stay in your cart.</p>
+        </div>
+      </div>
+    </Teleport>
+
     <!-- Success -->
     <Teleport to="body">
       <div v-if="placed" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-6">
@@ -286,6 +333,7 @@ import EmptyArt from "@/components/EmptyArt.vue";
 import ProfileShell from "@/components/profile/ProfileShell.vue";
 import { accountApi } from "@/api/modules/account.api";
 import { cartApi } from "@/api/modules/cart.api";
+import { businessApi } from "@/api/modules/business.api";
 import { orderApi } from "@/api/modules/order.api";
 import { listProductImage } from "@/api/modules/monthly-list.api";
 import { QUERY_KEYS } from "@/api/queries/query-keys";
@@ -323,6 +371,8 @@ const items = computed(() =>
         options: [row.variant?.name, ...extras.map((e) => e.name)].filter(Boolean).join(" · "),
         unit,
         quantity: Number(row.quantity || 1),
+        // Server marks lines of POS-tracked items the shop can no longer cover.
+        outOfStock: Boolean(row.out_of_stock),
         biz,
         bizId: String(biz?._id || p.business_id || "shop"),
       };
@@ -426,8 +476,46 @@ const checkout = () => {
   placeOrder([]);
 };
 
+// Filled when the server refuses the order because a shop is closed.
+const CLOSED_REASON = {
+  outside_hours: "Closed right now",
+  closed_now: "Closed for a while by the shop",
+  inactive: "Not taking orders on Shop365",
+};
+const closedShops = ref(null);
+const closedWhen = ref("order"); // "order": refused by the server · "load": warning when the cart opens
+const lastExcluded = ref([]);
+
+// Warn as soon as the cart shows a closed shop (once per set of shops).
+let checkedShops = "";
+watch(
+  () => groups.value.map((g) => g.id).filter((id) => id !== "shop").sort().join(","),
+  async (key) => {
+    if (!key || key === checkedShops) return;
+    checkedShops = key;
+    try {
+      const res = await businessApi.closedCheck(key.split(","));
+      const shops = res.data?.data?.shops || [];
+      if (shops.length && !placing.value) {
+        closedWhen.value = "load";
+        closedShops.value = shops;
+      }
+    } catch {
+      // Placing the order checks again, so a failed check never blocks anyone.
+    }
+  },
+  { immediate: true },
+);
+const openGroupsLeft = computed(() => {
+  if (!closedShops.value) return 0;
+  const skip = new Set([...lastExcluded.value, ...closedShops.value.map((s) => s.id)]);
+  return groups.value.filter((g) => !skip.has(g.id)).length;
+});
+
 const placeOrder = async (excluded) => {
   blockedPrompt.value = false;
+  closedShops.value = null;
+  lastExcluded.value = excluded;
   placing.value = true;
   try {
     const res = await orderApi.place({
@@ -441,7 +529,13 @@ const placeOrder = async (excluded) => {
     queryClient.invalidateQueries({ queryKey: QUERY_KEYS.ORDERS });
     confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 }, colors: ["#FCD34D", "#EAB308", "#111827", "#10b981"] });
   } catch (e) {
-    toast.error(e?.response?.data?.message || "Could not place your order. Please try again.");
+    const data = e?.response?.data;
+    if (data?.code === "SHOP_CLOSED" && Array.isArray(data.details?.shops) && data.details.shops.length) {
+      closedWhen.value = "order";
+      closedShops.value = data.details.shops;
+      return;
+    }
+    toast.error(data?.message || "Could not place your order. Please try again.");
   } finally {
     placing.value = false;
   }

@@ -24,6 +24,7 @@ type NotificationPageProps = {
   onSecurity?: () => void;
   onRiderApplication?: () => void;
   onVouchers?: () => void;
+  onFeedback?: () => void;
 };
 
 export function NotificationPage({
@@ -32,6 +33,7 @@ export function NotificationPage({
   onSecurity,
   onRiderApplication,
   onVouchers,
+  onFeedback,
 }: NotificationPageProps) {
   const {
     notifications,
@@ -104,6 +106,10 @@ export function NotificationPage({
       notif.reference_type === 'rider_application'
     ) {
       onRiderApplication?.();
+      return;
+    }
+    if (notif.type === 'feedback' || notif.reference_type === 'feedback') {
+      onFeedback?.();
       return;
     }
     if (notif.reference_type === 'voucher') {

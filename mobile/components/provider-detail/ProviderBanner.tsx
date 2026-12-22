@@ -27,6 +27,8 @@ type ProviderBannerProps = {
     discount?: number;
     openingTime?: string;
     closingTime?: string;
+    /** Closed by the shop right now, whatever the hours say. */
+    closedNow?: boolean;
     deliveryTime?: string;
     onReviewsPress?: () => void;
 };
@@ -41,6 +43,7 @@ export function ProviderBanner({
     discount = 0,
     openingTime,
     closingTime,
+    closedNow = false,
     deliveryTime,
     onReviewsPress,
 }: ProviderBannerProps) {
@@ -49,7 +52,7 @@ export function ProviderBanner({
     const avatarSize = isSmall ? 64 : 76;
 
     const openStatus = isOpenNow(openingTime, closingTime);
-    const isOpen = openStatus === null ? true : openStatus;
+    const isOpen = !closedNow && (openStatus === null ? true : openStatus);
     const etaRaw = String(deliveryTime ?? '').trim();
     const etaLabel = etaRaw && !/\bmin(s)?\b/i.test(etaRaw) ? `${etaRaw} min` : etaRaw;
 

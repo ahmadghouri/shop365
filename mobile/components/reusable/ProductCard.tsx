@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 import { View, Text, Pressable, useWindowDimensions, Alert, type ViewInstance } from 'react-native';
-import { Plus } from 'lucide-react-native';
+import { Clock, Plus } from 'lucide-react-native';
 import { GlassCard } from './GlassCard';
 import { GradientPill } from './GradientPill';
 import ProductShapeImage from './ProductShapeImage';
 import { useCartStore } from '@/lib/cartStore';
 import { flyToCart } from '@/lib/cartFly';
 import { QuickAddSheet, needsChoice, type QuickAddProduct } from './QuickAddSheet';
+import { ShopClosedModal, type ClosedShop } from '@/components/checkout/ShopClosedModal';
 
 type ProductCardProps = {
     name: string;
@@ -24,7 +25,17 @@ type ProductCardProps = {
     onAddToCart?: () => void;
     /** Raw API product. If it has sizes/extras, "+" opens the size popup first. */
     raw?: QuickAddProduct;
+    /** Set when the product's shop can't take orders right now: the card shows "Closed" and "+" explains why. */
+    closed?: ClosedShop | null;
 };
+
+/** Short line under the shop name on a closed card. */
+function closedLine(shop: ClosedShop) {
+    if (shop.reason === 'inactive') return 'Not taking orders';
+    // Closed by the shop itself: its hours say nothing about when it opens again.
+    if (shop.reason === 'outside_hours' && shop.opening_time) return `Opens ${shop.opening_time}`;
+    return 'Closed for now';
+}
 
 export function ProductCard({
     name,
@@ -39,6 +50,7 @@ export function ProductCard({
     onPress,
     onAddToCart,
     raw,
+    closed,
 }: ProductCardProps) {
     const { addItem } = useCartStore();
     const { width } = useWindowDimensions();
@@ -47,10 +59,15 @@ export function ProductCard({
     const isUltraTinyScreen = width < 320;
 
     const [choosing, setChoosing] = useState(false);
+    const [showClosed, setShowClosed] = useState(false);
     const picture = useRef<ViewInstance>(null);
     const fly = () => flyToCart(picture, imageUri ? { uri: imageUri } : image);
 
     const handleAddToCart = async () => {
+        if (closed) {
+            setShowClosed(true);
+            return;
+        }
         if (needsChoice(raw)) {
             setChoosing(true);
             return;
@@ -93,28 +110,53 @@ export function ProductCard({
                     collapsable={false}
                     className={`relative w-full aspect-[175/129] ${imagePadding}`}
                 >
-                    <ProductShapeImage source={imageUri ? { uri: imageUri } : image} />
+                    <View className="w-full h-full" style={closed ? { opacity: 0.45 } : undefined}>
+                        <ProductShapeImage source={imageUri ? { uri: imageUri } : image} />
+                    </View>
 
-                    {hasDiscount && (
-                        <View className="absolute top-1 left-1 rounded-full bg-red-500 px-2 py-0.5">
-                            <Text className="text-[10px] font-lufga-semibold text-white">
-                                {discountType === 'flat'
-                                    ? `Rs ${discount} OFF`
-                                    : `${discount}% OFF`}
-                            </Text>
+                    {closed && (
+                        <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
+                            <View
+                                className="flex-row items-center rounded-lg bg-red-600 px-3 py-1.5"
+                                style={{ transform: [{ rotate: '-8deg' }], shadowColor: '#7f1d1d', shadowOpacity: 0.3, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 }}
+                            >
+                                <Text className="text-[12px] font-lufga-bold tracking-wider text-white">SHOP CLOSED</Text>
+                            </View>
                         </View>
                     )}
 
+                    <View className="absolute top-1 left-1 items-start gap-1">
+                        {hasDiscount && (
+                            <View className="rounded-full bg-red-500 px-2 py-0.5" style={closed ? { opacity: 0.6 } : undefined}>
+                                <Text className="text-[10px] font-lufga-semibold text-white">
+                                    {discountType === 'flat'
+                                        ? `Rs ${discount} OFF`
+                                        : `${discount}% OFF`}
+                                </Text>
+                            </View>
+                        )}
+                    </View>
+
                     <View className={`absolute ${btnOffset} ${notchSize} ${notchRadius} items-center justify-center`}>
                         <View className={`${btnSize} ${btnRadius} overflow-hidden`}>
-                            <GradientPill className={`w-full h-full ${btnRadius}`}>
+                            {closed ? (
                                 <Pressable
-                                    className="w-full h-full items-center justify-center active:opacity-80"
+                                    accessibilityLabel="Shop is closed"
+                                    className={`w-full h-full ${btnRadius} items-center justify-center bg-slate-200 active:opacity-80`}
                                     onPress={handleAddToCart}
                                 >
-                                    <Plus size={plusSize} color="#111827" />
+                                    <Clock size={plusSize - 4} color="#64748b" />
                                 </Pressable>
-                            </GradientPill>
+                            ) : (
+                                <GradientPill className={`w-full h-full ${btnRadius}`}>
+                                    <Pressable
+                                        className="w-full h-full items-center justify-center active:opacity-80"
+                                        onPress={handleAddToCart}
+                                    >
+                                        <Plus size={plusSize} color="#111827" />
+                                    </Pressable>
+                                </GradientPill>
+                            )}
                         </View>
                     </View>
                 </View>
@@ -129,6 +171,14 @@ export function ProductCard({
                     >
                         {store}
                     </Text>
+                    {closed && (
+                        <View className="mt-1 flex-row items-center self-start rounded-full bg-amber-50 px-2 py-0.5">
+                            <Clock size={10} color="#B45309" />
+                            <Text className="ml-1 text-[10px] font-lufga-semibold text-amber-700" numberOfLines={1}>
+                                {closedLine(closed)}
+                            </Text>
+                        </View>
+                    )}
                     {hasDiscount ? (
                         <View className={`items-end ${priceMarginTop}`}>
                             <Text
@@ -148,6 +198,14 @@ export function ProductCard({
                     )}
                 </View>
             </GlassCard>
+
+            {closed && (
+                <ShopClosedModal
+                    shops={showClosed ? [closed] : null}
+                    when="checkout"
+                    onClose={() => setShowClosed(false)}
+                />
+            )}
 
             {raw && (
                 <QuickAddSheet

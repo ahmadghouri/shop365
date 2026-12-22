@@ -39,4 +39,9 @@ router.get('/referrals', referralCtrl.adminList);
 router.get('/referral-settings', referralCtrl.getSettings);
 router.put('/referral-settings', validate(settingsSchema), referralCtrl.updateSettings);
 
+// Grocery POS: the admin only switches it on or off per provider; the provider connects it
+const posAdmin = require('../pos-integration/pos-admin.controller');
+router.get('/providers/:businessId/pos', posAdmin.adminShow);
+router.put('/providers/:businessId/pos', posAdmin.adminSetAllowed);
+
 module.exports = router;

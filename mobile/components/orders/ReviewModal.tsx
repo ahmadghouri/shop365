@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useKeyboardHeight } from '@/lib/useKeyboardHeight';
-import { X } from 'lucide-react-native';
+import { CheckCircle2, Star, X } from 'lucide-react-native';
 import { GradientPill } from '@/components/reusable/GradientPill';
 import { StarRating } from '@/components/orders/StarRating';
 import { submitReview, submitRiderReview } from '@/api/reviews/review.service';
@@ -31,11 +32,31 @@ export function ReviewModal({
     onSubmitted,
 }: ReviewModalProps) {
     const keyboard = useKeyboardHeight();
+    const queryClient = useQueryClient();
     const [orderRating, setOrderRating] = useState(0);
     const [orderComment, setOrderComment] = useState('');
     const [riderRating, setRiderRating] = useState(0);
     const [riderComment, setRiderComment] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    /** Review saved: the popup shows the "Thank you" screen. */
+    const [done, setDone] = useState(false);
+
+    // Leave the thank-you screen. Tell the page only now: it hides this popup once reviewed.
+    const finish = () => {
+        setDone(false);
+        // The order details are kept for a few minutes: mark them reviewed now, or
+        // "Rate your experience" comes back when this order is opened again.
+        queryClient.setQueryData(['order', orderId], (old: any) =>
+            old
+                ? { ...old, reviewed: old.reviewed || !!businessId, rider_reviewed: old.rider_reviewed || !!hasRider }
+                : old
+        );
+        void queryClient.invalidateQueries({ queryKey: ['order', orderId] });
+        void queryClient.invalidateQueries({ queryKey: ['myReviews'] });
+        void queryClient.invalidateQueries({ queryKey: ['productReviews'] });
+        onSubmitted?.();
+        onClose();
+    };
 
     const handleSubmit = async () => {
         if (businessId && orderRating < 1) {
@@ -65,9 +86,7 @@ export function ReviewModal({
                     comments: riderComment.trim(),
                 });
             }
-            onSubmitted?.();
-            onClose();
-            Alert.alert('Thank you!', 'Your feedback has been submitted.');
+            setDone(true);
         } catch (err: any) {
             const msg =
                 err?.response?.data?.message ||
@@ -79,7 +98,14 @@ export function ReviewModal({
     };
 
     return (
-        <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+        <Modal visible={visible} transparent animationType="fade" onRequestClose={done ? finish : onClose} statusBarTranslucent navigationBarTranslucent>
+            {done ? (
+                <ThankYou
+                    orderRating={businessId ? orderRating : 0}
+                    riderRating={hasRider ? riderRating : 0}
+                    onDone={finish}
+                />
+            ) : (
             <View className="flex-1 items-center justify-center bg-black/50 px-6" style={{ paddingBottom: keyboard, paddingTop: keyboard ? 40 : 0 }}>
                 <View className="max-h-[85%] w-full max-w-md rounded-3xl bg-white p-6">
                     <View className="flex-row items-center justify-between">
@@ -178,6 +204,56 @@ export function ReviewModal({
                     </ScrollView>
                 </View>
             </View>
+            )}
         </Modal>
+    );
+}
+
+/** Shown after the review is sent. */
+function ThankYou({ orderRating, riderRating, onDone }: { orderRating: number; riderRating: number; onDone: () => void }) {
+    return (
+        <Pressable className="flex-1 items-center justify-center bg-black/50 px-6" onPress={onDone}>
+            <Pressable
+                className="w-full max-w-md items-center rounded-3xl bg-white px-6 pb-6 pt-8"
+                style={{ shadowColor: '#0f172a', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 12 }}
+                onPress={(event) => event.stopPropagation()}
+            >
+                <View className="h-20 w-20 items-center justify-center rounded-full bg-emerald-50">
+                    <View className="h-14 w-14 items-center justify-center rounded-full bg-emerald-500">
+                        <CheckCircle2 size={30} color="#ffffff" />
+                    </View>
+                </View>
+                <Text className="mt-5 text-center text-2xl font-lufga-bold text-slate-950">Thank you!</Text>
+                <Text className="mt-2 text-center text-sm leading-5 font-lufga text-slate-500">
+                    Your feedback has been submitted. It helps shops and riders serve you better.
+                </Text>
+
+                {orderRating || riderRating ? (
+                    <View className="mt-5 w-full gap-2">
+                        {orderRating ? <GivenStars label="Your order" value={orderRating} /> : null}
+                        {riderRating ? <GivenStars label="Your rider" value={riderRating} /> : null}
+                    </View>
+                ) : null}
+
+                <GradientPill className="mt-6 h-12 w-full rounded-full">
+                    <Pressable className="flex-1 items-center justify-center active:opacity-80" onPress={onDone}>
+                        <Text className="text-base font-lufga-bold text-slate-950">Done</Text>
+                    </Pressable>
+                </GradientPill>
+            </Pressable>
+        </Pressable>
+    );
+}
+
+function GivenStars({ label, value }: { label: string; value: number }) {
+    return (
+        <View className="flex-row items-center justify-between rounded-2xl bg-slate-50 px-4 py-3">
+            <Text className="text-sm font-lufga text-slate-600">{label}</Text>
+            <View className="flex-row gap-0.5">
+                {[1, 2, 3, 4, 5].map((n) => (
+                    <Star key={n} size={16} color={n <= value ? '#EAB308' : '#CBD5E1'} fill={n <= value ? '#EAB308' : 'transparent'} />
+                ))}
+            </View>
+        </View>
     );
 }

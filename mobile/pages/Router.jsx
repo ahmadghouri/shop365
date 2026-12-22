@@ -27,6 +27,7 @@ import { SecurityPage } from '../components/security/SecurityPage';
 import { ThemePage } from './ThemePage';
 import { MyReviewsPage } from './MyReviewsPage';
 import { InviteFriendsPage } from './InviteFriendsPage';
+import { FeedbackPage } from './FeedbackPage';
 import { VouchersPage } from './VouchersPage';
 import { AddressesPage } from './AddressesPage';
 import { NotificationSettingsPage } from './NotificationSettingsPage';
@@ -68,6 +69,7 @@ export function Router() {
     const [showTheme, setShowTheme] = useState(false);
     const [showReviews, setShowReviews] = useState(false);
     const [showInvite, setShowInvite] = useState(false);
+    const [showFeedback, setShowFeedback] = useState(false);
     const [showVouchers, setShowVouchers] = useState(false);
     const [showAddresses, setShowAddresses] = useState(false);
     const [showNotifSettings, setShowNotifSettings] = useState(false);
@@ -102,6 +104,7 @@ export function Router() {
             disconnectSocket();
             setShowSecurity(false);
             setShowInvite(false);
+            setShowFeedback(false);
             setShowVouchers(false);
             setActiveTab('home');
         }
@@ -114,6 +117,8 @@ export function Router() {
                     setShowSecurity(true);
                 } else if (data?.type === 'rider_application') {
                     setShowRider(true);
+                } else if (data?.type === 'feedback') {
+                    setShowFeedback('mine');
                 } else {
                     setActiveTab('notifications');
                 }
@@ -248,6 +253,15 @@ export function Router() {
             );
         }
 
+        if (showFeedback) {
+            return (
+                <FeedbackPage
+                    onBack={() => setShowFeedback(false)}
+                    initialTab={showFeedback === 'mine' ? 'mine' : 'new'}
+                />
+            );
+        }
+
         if (showInvite) {
             return (
                 <InviteFriendsPage
@@ -376,6 +390,7 @@ export function Router() {
                             onReviews={() => setShowReviews(true)}
                             onVouchers={() => setShowVouchers(true)}
                             onInviteFriends={() => setShowInvite(true)}
+                            onFeedback={() => setShowFeedback(true)}
                             onAddresses={() => setShowAddresses(true)}
                             onNotificationSettings={() => setShowNotifSettings(true)}
                             onRider={() => setShowRider(true)}
@@ -395,6 +410,7 @@ export function Router() {
                             onSecurity={() => setShowSecurity(true)}
                             onRiderApplication={() => setShowRider(true)}
                             onVouchers={() => setShowVouchers(true)}
+                            onFeedback={() => setShowFeedback('mine')}
                         />
                     );
                 default: // home

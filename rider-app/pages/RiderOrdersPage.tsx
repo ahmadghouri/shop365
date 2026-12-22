@@ -30,6 +30,7 @@ import {
     useRiderOrderHistory,
     type RiderHistoryOrder,
     type RiderOrder,
+    earningOf,
 } from '@/lib/riderOrders';
 
 type Props = {
@@ -90,7 +91,7 @@ export function RiderOrdersPage({ activeOrders, loadingActive, renderActiveCard,
                 groups.push(g);
             }
             g.data.push(o);
-            if (o.outcome === 'delivered') g.earned += o.delivery_fee || 0;
+            if (o.outcome === 'delivered') g.earned += earningOf(o);
         }
         return groups;
     }, [historyOrders]);
@@ -333,9 +334,13 @@ function HistoryRow({ order, onPress }: { order: RiderHistoryOrder; onPress: () 
                 <View className="ml-2 items-end">
                     {delivered ? (
                         <>
-                            <View className="rounded-full bg-emerald-50 px-2 py-0.5">
-                                <Text className="text-sm font-bold text-emerald-700">+{money(order.delivery_fee)}</Text>
-                            </View>
+                            {earningOf(order) > 0 ? (
+                                <View className="rounded-full bg-emerald-50 px-2 py-0.5">
+                                    <Text className="text-sm font-bold text-emerald-700">+{money(earningOf(order))}</Text>
+                                </View>
+                            ) : (
+                                <OutcomeBadge outcome="delivered" />
+                            )}
                             <Text className="text-[11px] text-slate-400">{money(order.total_price)} order</Text>
                         </>
                     ) : (
@@ -387,10 +392,15 @@ function OrderDetailSheet({ order, onClose }: { order: RiderHistoryOrder | null;
 
                 <ScrollView className="mt-4 px-5" showsVerticalScrollIndicator={false}>
                     {/* Earning */}
-                    {delivered ? (
+                    {delivered && earningOf(order) > 0 ? (
                         <View className="flex-row items-center justify-between rounded-2xl bg-emerald-50 px-4 py-3">
                             <Text className="text-sm text-emerald-800">You earned</Text>
-                            <Text className="text-lg font-bold text-emerald-700">{money(order.delivery_fee)}</Text>
+                            <Text className="text-lg font-bold text-emerald-700">{money(earningOf(order))}</Text>
+                        </View>
+                    ) : delivered ? (
+                        <View className="rounded-2xl bg-slate-100 px-4 py-3">
+                            <Text className="text-sm font-semibold text-slate-700">Delivered for your shop</Text>
+                            <Text className="mt-0.5 text-sm text-slate-500">The delivery fee is kept by the shop.</Text>
                         </View>
                     ) : (
                         <View className="rounded-2xl bg-red-50 px-4 py-3">

@@ -1,416 +1,356 @@
 <template>
-  <div class="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-6 lg:px-10 lg:pt-10">
-    <!-- Title -->
-    <div class="mb-6 flex items-center gap-3">
-      <button type="button" class="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-slate-900/[0.06]" aria-label="Back" @click="goBack">
-        <svg class="h-5 w-5 text-slate-800" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-        </svg>
-      </button>
-      <div>
-        <h1 class="text-2xl font-bold text-[#111827]">My profile</h1>
-        <p class="text-sm text-slate-500">Your details, password and account</p>
+  <div class="container mx-auto max-w-5xl px-4 py-6">
+    <PageHeader title="My Profile" description="Your details, photo and password" />
+
+    <div v-if="isLoading" class="space-y-6">
+      <Skeleton class="h-36 w-full rounded-xl" />
+      <div class="grid gap-6 lg:grid-cols-2">
+        <Skeleton class="h-96 w-full rounded-xl" />
+        <Skeleton class="h-96 w-full rounded-xl" />
       </div>
     </div>
 
-    <!-- Loading -->
-    <div v-if="isLoading" class="grid gap-6 lg:grid-cols-3">
-      <div class="glass-card h-80 animate-pulse rounded-[28px]"></div>
-      <div class="glass-card h-80 animate-pulse rounded-[28px] lg:col-span-2"></div>
-    </div>
+    <Card v-else-if="!profile">
+      <CardContent class="flex flex-wrap items-center gap-3 p-6 text-sm">
+        <span class="text-destructive">Your profile could not be loaded.</span>
+        <Button variant="outline" size="sm" :disabled="isFetching" @click="refetch()">Try again</Button>
+      </CardContent>
+    </Card>
 
-    <!-- Error -->
-    <div v-else-if="isError" class="glass-card rounded-[28px] p-10 text-center">
-      <p class="font-semibold text-[#111827]">Couldn't load your profile</p>
-      <button type="button" class="mt-4 rounded-full bg-[#111827] px-5 py-2.5 text-sm font-semibold text-white" @click="refetch()">Try again</button>
-    </div>
-
-    <div v-else class="grid gap-6 lg:grid-cols-3">
-      <!-- ================= Left column ================= -->
-      <aside class="space-y-6">
-        <!-- Identity card -->
-        <section class="glass-card rounded-[28px] p-6 text-center">
-          <div class="relative mx-auto h-28 w-28">
-            <div class="h-28 w-28 overflow-hidden rounded-full border-4 border-white bg-gradient-to-b from-[#FCD34D] to-[#EAB308] shadow-sm">
-              <img v-if="avatarUrl" :src="avatarUrl" alt="" class="h-full w-full object-cover" />
-              <span v-else class="flex h-full w-full items-center justify-center text-4xl font-bold text-[#111827]">
-                {{ initials }}
-              </span>
+    <div v-else class="space-y-6">
+      <!-- Who is signed in -->
+      <Card>
+        <CardContent class="flex flex-col items-center gap-5 p-6 text-center sm:flex-row sm:text-left">
+          <div class="relative shrink-0">
+            <div class="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-primary text-2xl font-semibold text-primary-foreground">
+              <img v-if="user.image && !photoBroken" :src="user.image" alt="Your photo" class="h-full w-full object-cover"
+                @error="photoBroken = true" />
+              <span v-else>{{ initials }}</span>
             </div>
             <label
-              class="absolute bottom-0 right-0 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#111827] text-[#FCD34D] transition hover:bg-black"
-              title="Change photo"
-            >
-              <svg v-if="!uploadingAvatar" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" />
-              </svg>
-              <span v-else class="h-4 w-4 animate-spin rounded-full border-2 border-[#FCD34D] border-t-transparent"></span>
-              <input type="file" accept="image/*" class="sr-only" :disabled="uploadingAvatar" @change="onAvatarChange" />
+              class="absolute -bottom-1 -right-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border bg-background shadow-sm transition hover:bg-muted focus-within:ring-2 focus-within:ring-ring"
+              title="Change photo">
+              <Loader2 v-if="uploadingPhoto" class="h-4 w-4 animate-spin" />
+              <Camera v-else class="h-4 w-4" />
+              <input type="file" accept="image/*" class="sr-only" aria-label="Change photo" :disabled="uploadingPhoto"
+                @change="changePhoto" />
             </label>
           </div>
 
-          <h2 class="mt-4 truncate text-xl font-bold text-[#111827]">{{ user.name || 'Your name' }}</h2>
-          <p class="mt-0.5 text-sm text-slate-500">{{ user.phone_no }}</p>
-          <p v-if="user.email" class="truncate text-sm text-slate-500">{{ user.email }}</p>
-          <span v-if="memberSince" class="mt-3 inline-block rounded-full bg-white/70 px-3 py-1 text-xs text-slate-600">
-            Member since {{ memberSince }}
-          </span>
-
-          <!-- Order stats (customers only) -->
-          <div v-if="!isAdminProfile" class="mt-5 grid grid-cols-2 gap-3">
-            <div class="rounded-2xl bg-white/60 py-3">
-              <p class="text-2xl font-bold text-[#111827]">{{ orderStats.total }}</p>
-              <p class="text-xs text-slate-500">Orders</p>
-            </div>
-            <div class="rounded-2xl bg-white/60 py-3">
-              <p class="text-2xl font-bold text-[#111827]">{{ orderStats.active }}</p>
-              <p class="text-xs text-slate-500">In progress</p>
-            </div>
+          <div class="min-w-0 max-w-full flex-1">
+            <h2 class="break-words text-xl font-bold">{{ user.name || 'No name yet' }}</h2>
+            <ul class="mt-2 flex flex-wrap justify-center gap-2 text-sm sm:justify-start">
+              <li v-for="fact in facts" :key="fact.text"
+                class="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-muted px-3 py-1">
+                <component :is="fact.icon" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                <span class="truncate">{{ fact.text }}</span>
+              </li>
+            </ul>
+            <p class="mt-2 text-xs text-muted-foreground">Photo: any image up to 2 MB.</p>
           </div>
-        </section>
 
-        <!-- Quick links (customers only) -->
-        <nav v-if="!isAdminProfile" class="glass-card overflow-hidden rounded-[28px]">
-          <router-link v-for="link in quickLinks" :key="link.to" :to="link.to" class="quick-link">
-            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-[#FFF0B8] text-[#B77900]" v-html="link.icon"></span>
-            <span class="flex-1 text-sm font-medium text-[#111827]">{{ link.label }}</span>
-            <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
-              <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />
-            </svg>
-          </router-link>
-        </nav>
+          <Button variant="outline" class="w-full text-destructive hover:text-destructive sm:w-auto" @click="confirmLogout = true">
+            <LogOut class="mr-2 h-4 w-4" /> Log out
+          </Button>
+        </CardContent>
+      </Card>
 
-        <button
-          type="button"
-          class="flex w-full items-center justify-center gap-2 rounded-full border border-red-200 bg-red-50/80 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-100"
-          @click="showLogout = true"
-        >
-          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17l5-5-5-5M20 12H9M12 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7" />
-          </svg>
-          Log out
-        </button>
-      </aside>
-
-      <!-- ================= Right column ================= -->
-      <div class="space-y-6 lg:col-span-2">
+      <div class="grid items-start gap-6 lg:grid-cols-2">
         <!-- Personal info -->
-        <section class="glass-card rounded-[28px] p-6 sm:p-8">
-          <h3 class="text-lg font-bold text-[#111827]">Personal info</h3>
-          <p class="text-sm text-slate-500">Used for your orders and deliveries.</p>
-
-          <form class="mt-6 grid gap-5 sm:grid-cols-2" novalidate @submit.prevent="saveProfile">
-            <label class="block">
-              <span class="field-label">Full name</span>
-              <input v-model.trim="form.name" type="text" class="field" :class="{ 'field-error': errors.name }" placeholder="Your name" @input="errors.name = ''" />
-              <span v-if="errors.name" class="mt-1 block text-xs text-red-600">{{ errors.name }}</span>
-            </label>
-            <label class="block">
-              <span class="field-label">Phone number</span>
-              <input :value="user.phone_no" type="text" class="field cursor-not-allowed opacity-70" readonly />
-              <span class="mt-1 block text-xs text-slate-400">Your login — can't be changed here</span>
-            </label>
-            <label class="block sm:col-span-2">
-              <span class="field-label">Email <span class="font-normal text-slate-400">(optional)</span></span>
-              <input v-model.trim="form.email" type="email" class="field" :class="{ 'field-error': errors.email }" placeholder="you@example.com" @input="errors.email = ''" />
-              <span v-if="errors.email" class="mt-1 block text-xs text-red-600">{{ errors.email }}</span>
-            </label>
-            <label class="block sm:col-span-2">
-              <span class="field-label">Delivery address</span>
-              <textarea v-model.trim="form.address" rows="3" class="field resize-none" :class="{ 'field-error': errors.address }" placeholder="House, street, area, city" @input="errors.address = ''"></textarea>
-              <span v-if="errors.address" class="mt-1 block text-xs text-red-600">{{ errors.address }}</span>
-            </label>
-
-            <div class="flex items-center justify-end gap-3 sm:col-span-2">
-              <button v-if="isDirty" type="button" class="rounded-full px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-900/[0.06]" @click="resetForm">
-                Discard
-              </button>
-              <button type="submit" class="btn-primary" :disabled="!isDirty || updateMutation.isPending.value">
-                {{ updateMutation.isPending.value ? 'Saving…' : 'Save changes' }}
-              </button>
-            </div>
-          </form>
-        </section>
-
-        <!-- Change password -->
-        <section class="glass-card rounded-[28px] p-6 sm:p-8">
-          <h3 class="text-lg font-bold text-[#111827]">Change password</h3>
-          <p class="text-sm text-slate-500">At least 6 characters.</p>
-
-          <form class="mt-6 grid gap-5 sm:grid-cols-3" novalidate @submit.prevent="changePassword">
-            <label class="block">
-              <span class="field-label">Current password</span>
-              <input v-model="pw.current" :type="showPw ? 'text' : 'password'" class="field" autocomplete="current-password" @input="pwError = ''" />
-            </label>
-            <label class="block">
-              <span class="field-label">New password</span>
-              <input v-model="pw.next" :type="showPw ? 'text' : 'password'" class="field" autocomplete="new-password" @input="pwError = ''" />
-            </label>
-            <label class="block">
-              <span class="field-label">Confirm new password</span>
-              <input v-model="pw.confirm" :type="showPw ? 'text' : 'password'" class="field" autocomplete="new-password" @input="pwError = ''" />
-            </label>
-
-            <div class="flex flex-wrap items-center justify-between gap-3 sm:col-span-3">
-              <label class="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
-                <input v-model="showPw" type="checkbox" class="h-4 w-4 accent-[#EAB308]" />
-                Show passwords
-              </label>
-              <div class="flex items-center gap-3">
-                <span v-if="pwError" class="text-sm text-red-600">{{ pwError }}</span>
-                <button type="submit" class="btn-dark" :disabled="passwordMutation.isPending.value">
-                  {{ passwordMutation.isPending.value ? 'Updating…' : 'Update password' }}
-                </button>
+        <Card>
+          <CardContent class="p-6">
+            <div class="mb-5 flex items-start gap-3">
+              <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <UserRound class="h-4 w-4" />
+              </div>
+              <div>
+                <p class="font-semibold">Personal info</p>
+                <p class="mt-0.5 text-xs text-muted-foreground">Your name is shown in the menu.</p>
               </div>
             </div>
-          </form>
-        </section>
+
+            <form class="space-y-5" novalidate @submit.prevent="saveProfile">
+              <div class="space-y-1.5">
+                <Label for="profile-name">Full name</Label>
+                <Input id="profile-name" v-model="form.name" autocomplete="name" placeholder="Your name"
+                  :class="errors.name && 'border-destructive'" @input="errors.name = ''" />
+                <p v-if="errors.name" class="text-xs text-destructive">{{ errors.name }}</p>
+              </div>
+
+              <div class="space-y-1.5">
+                <Label for="profile-phone">Phone number</Label>
+                <div class="relative">
+                  <Input id="profile-phone" :model-value="user.phone_no" readonly class="bg-muted pr-10 text-muted-foreground" />
+                  <Lock class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                </div>
+                <p class="text-xs text-muted-foreground">You log in with this number. It can't be changed here.</p>
+              </div>
+
+              <div class="space-y-1.5">
+                <Label for="profile-email">Email <span class="font-normal text-muted-foreground">(optional)</span></Label>
+                <Input id="profile-email" v-model="form.email" type="email" autocomplete="email" placeholder="you@example.com"
+                  :class="errors.email && 'border-destructive'" @input="errors.email = ''" />
+                <p v-if="errors.email" class="text-xs text-destructive">{{ errors.email }}</p>
+              </div>
+
+              <div class="space-y-1.5">
+                <Label for="profile-address">Address <span class="font-normal text-muted-foreground">(optional)</span></Label>
+                <Textarea id="profile-address" v-model="form.address" rows="3" class="resize-none"
+                  placeholder="House, street, area, city" :class="errors.address && 'border-destructive'"
+                  @input="errors.address = ''" />
+                <p v-if="errors.address" class="text-xs text-destructive">{{ errors.address }}</p>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <p v-if="isDirty" class="w-full text-right text-sm sm:mr-auto sm:w-auto sm:text-left text-muted-foreground">You have unsaved changes</p>
+                <Button v-if="isDirty" type="button" variant="outline" :disabled="saving" @click="resetForm">Discard</Button>
+                <Button type="submit" :disabled="!isDirty || saving">
+                  <Loader2 v-if="saving" class="mr-2 h-4 w-4 animate-spin" />
+                  {{ saving ? 'Saving…' : 'Save changes' }}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+
+        <!-- Password -->
+        <Card>
+          <CardContent class="p-6">
+            <div class="mb-5 flex items-start gap-3">
+              <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <KeyRound class="h-4 w-4" />
+              </div>
+              <div class="flex-1">
+                <p class="font-semibold">Change password</p>
+                <p class="mt-0.5 text-xs text-muted-foreground">Use one that you don't use anywhere else.</p>
+              </div>
+              <Button type="button" variant="ghost" size="sm" :aria-pressed="showPasswords" @click="showPasswords = !showPasswords">
+                <component :is="showPasswords ? EyeOff : Eye" class="mr-2 h-4 w-4" />
+                {{ showPasswords ? 'Hide' : 'Show' }}
+              </Button>
+            </div>
+
+            <form class="space-y-5" novalidate @submit.prevent="savePassword">
+              <div v-for="field in PASSWORD_FIELDS" :key="field.key" class="space-y-1.5">
+                <Label :for="`password-${field.key}`">{{ field.label }}</Label>
+                <Input :id="`password-${field.key}`" v-model="password[field.key]" :type="showPasswords ? 'text' : 'password'"
+                  :autocomplete="field.autocomplete" @input="passwordError = ''" />
+              </div>
+
+              <ul class="space-y-1.5 text-xs" aria-label="Password rules">
+                <li v-for="rule in passwordRules" :key="rule.text" class="flex items-center gap-2"
+                  :class="rule.ok ? 'text-emerald-700' : 'text-muted-foreground'">
+                  <component :is="rule.ok ? CheckCircle2 : Circle" class="h-3.5 w-3.5" /> {{ rule.text }}
+                </li>
+              </ul>
+
+              <div class="flex flex-wrap items-center justify-end gap-3">
+                <p v-if="passwordError" class="mr-auto text-sm text-destructive" role="alert">{{ passwordError }}</p>
+                <Button type="submit" :disabled="savingPassword">
+                  <Loader2 v-if="savingPassword" class="mr-2 h-4 w-4 animate-spin" />
+                  {{ savingPassword ? 'Updating…' : 'Update password' }}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
       </div>
     </div>
 
-    <!-- Logout confirm -->
-    <Teleport to="body">
-      <div v-if="showLogout" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" @click.self="showLogout = false">
-        <div class="w-full max-w-sm rounded-[20px] bg-white p-6 text-center shadow-xl">
-          <p class="text-lg font-bold text-[#111827]">Log out?</p>
-          <p class="mt-1 text-sm text-slate-500">You'll need your phone number and password to log in again.</p>
-          <div class="mt-6 flex gap-3">
-            <button type="button" class="flex-1 rounded-full border border-slate-200 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" @click="showLogout = false">Cancel</button>
-            <button type="button" class="flex-1 rounded-full bg-red-600 py-2.5 text-sm font-semibold text-white hover:bg-red-700" @click="logoutButton">Log out</button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
+    <AlertDialog v-model:open="confirmLogout">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Log out?</AlertDialogTitle>
+          <AlertDialogDescription>
+            You will need your phone number and password to log in again.
+            <template v-if="isDirty"> Your unsaved changes will be lost.</template>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <Button variant="destructive" @click="logout">Log out</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>
 </template>
 
 <script setup>
+// The dashboard's own profile page (/admin/profile). Customers use pages/profile/ProfileHub.vue.
 import { computed, reactive, ref, watch } from "vue";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import { toast } from "vue3-toastify";
+import {
+  CalendarDays, Camera, CheckCircle2, Circle, Eye, EyeOff, KeyRound, Loader2, Lock, LogOut, Phone, ShieldCheck, UserRound,
+} from "lucide-vue-next";
 import { authApi } from "@/api/modules/auth.api";
 import { userApi } from "@/api/modules/user.api";
-import { orderApi } from "@/api/modules/order.api";
 import { QUERY_KEYS } from "@/api/queries/query-keys";
-import { useAuthStore } from "../stores/authStore";
+import PageHeader from "@/components/dashboard/PageHeader.vue";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useAuthStore } from "@/stores/authStore";
+
+const MAX_PHOTO_SIZE = 2 * 1024 * 1024;
+const MIN_PASSWORD_LENGTH = 6;
+const PASSWORD_FIELDS = [
+  { key: "current", label: "Current password", autocomplete: "current-password" },
+  { key: "next", label: "New password", autocomplete: "new-password" },
+  { key: "confirm", label: "Repeat new password", autocomplete: "new-password" },
+];
 
 const router = useRouter();
-const route = useRoute();
 const authStore = useAuthStore();
 const queryClient = useQueryClient();
 
-// Same component serves /home/profile and /admin/profile
-const isAdminProfile = computed(() => route.name === "AdminProfile");
-
 // ---- Profile ----
-const { data: profile, isLoading, isError, refetch } = useQuery({
+const { data: profile, isLoading, isFetching, refetch } = useQuery({
   queryKey: QUERY_KEYS.PROFILE,
   queryFn: () => authApi.profile().then((r) => r.data.data),
 });
+const reloadProfile = () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PROFILE });
 
 const user = computed(() => profile.value?.user || {});
 const userId = computed(() => user.value.id || user.value._id);
-const savedAddress = computed(() => user.value.address || profile.value?.household?.address || "");
-const avatarUrl = computed(() => user.value.image || "");
 const initials = computed(() =>
-  String(user.value.name || "?")
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("")
+  (user.value.name || "?").trim().split(/\s+/).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("")
 );
-const memberSince = computed(() => {
-  const d = user.value.createdAt || user.value.created_at;
-  return d ? new Date(d).toLocaleDateString(undefined, { month: "short", year: "numeric" }) : "";
+const facts = computed(() => {
+  const joined = user.value.createdAt || user.value.created_at;
+  return [
+    { icon: ShieldCheck, text: user.value.role === "admin" ? "Administrator" : "Restaurant Admin" },
+    { icon: Phone, text: user.value.phone_no },
+    joined && {
+      icon: CalendarDays,
+      text: `Since ${new Date(joined).toLocaleDateString(undefined, { month: "short", year: "numeric" })}`,
+    },
+  ].filter((fact) => fact?.text);
 });
 
-// ---- Orders summary (customers) ----
-const { data: orders } = useQuery({
-  queryKey: QUERY_KEYS.ORDERS,
-  queryFn: () => orderApi.getAll().then((r) => r.data.data || r.data || []),
-  enabled: computed(() => !isAdminProfile.value),
-});
-const orderStats = computed(() => {
-  const list = Array.isArray(orders.value) ? orders.value : [];
-  const active = list.filter((o) => !["delivered", "cancelled"].includes(o.status)).length;
-  return { total: list.length, active };
-});
-
-const icon = (d) => `<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
-const quickLinks = [
-  { to: "/home/orders", label: "My orders", icon: icon("M9 5h6M9 9h6M9 13h4M6 3h12a1 1 0 0 1 1 1v16l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1z") },
-  { to: "/home/cart", label: "Cart", icon: icon("M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2") },
-];
-
-// ---- Personal info form ----
+// ---- Personal info ----
+const FORM_FIELDS = ["name", "email", "address"];
 const form = reactive({ name: "", email: "", address: "" });
 const errors = reactive({ name: "", email: "", address: "" });
+const saved = ref({ name: "", email: "", address: "" });
+
+const changedFields = computed(() => FORM_FIELDS.filter((key) => form[key].trim() !== saved.value[key]));
+const isDirty = computed(() => changedFields.value.length > 0);
 
 const resetForm = () => {
-  form.name = user.value.name || "";
-  form.email = user.value.email || "";
-  form.address = savedAddress.value;
-  errors.name = errors.email = errors.address = "";
+  Object.assign(form, saved.value);
+  Object.assign(errors, { name: "", email: "", address: "" });
 };
-watch(profile, resetForm, { immediate: true });
 
-const isDirty = computed(
-  () =>
-    form.name !== (user.value.name || "") ||
-    form.email !== (user.value.email || "") ||
-    form.address !== savedAddress.value
+watch(
+  profile,
+  () => {
+    // A reload in the background (new photo, back to this tab) must not wipe what is being typed.
+    const keepTyping = isDirty.value;
+    saved.value = {
+      name: user.value.name || "",
+      email: user.value.email || "",
+      // An emptied address is "", only accounts that never had one fall back to the household.
+      address: user.value.address ?? profile.value?.household?.address ?? "",
+    };
+    if (!keepTyping) resetForm();
+  },
+  { immediate: true }
 );
 
-const updateMutation = useMutation({
+const { mutate: updateProfile, isPending: saving } = useMutation({
   mutationFn: (data) => userApi.update(userId.value, data),
-  onSuccess: async () => {
-    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PROFILE });
+  onSuccess: async (_, data) => {
+    saved.value = { ...saved.value, ...data };
+    resetForm();
+    if (data.name) authStore.updateUser({ name: data.name });
     toast.success("Profile saved");
+    await reloadProfile();
   },
-  onError: (err) => toast.error(err?.response?.data?.message || "Couldn't save your profile"),
+  onError: (err) => toast.error(err?.response?.data?.message || "Your profile could not be saved"),
 });
 
 const saveProfile = () => {
-  errors.name = form.name.length < 2 ? "Enter your name" : "";
-  errors.email = form.email && !/^\S+@\S+\.\S+$/.test(form.email) ? "Enter a valid email" : "";
-  errors.address = form.address && form.address.length < 8 ? "Enter a complete address" : "";
+  const name = form.name.trim();
+  const email = form.email.trim();
+  const address = form.address.trim();
+  errors.name = name.length < 2 ? "Enter your name" : "";
+  errors.email = email && !/^\S+@\S+\.\S+$/.test(email) ? "Enter a valid email" : "";
+  errors.address = address && address.length < 8 ? "Enter a complete address" : "";
   if (errors.name || errors.email || errors.address) return;
-
-  const payload = { name: form.name };
-  if (form.email !== (user.value.email || "")) payload.email = form.email;
-  if (form.address !== savedAddress.value) payload.address = form.address;
-  updateMutation.mutate(payload);
+  updateProfile(Object.fromEntries(changedFields.value.map((key) => [key, form[key].trim()])));
 };
 
-// ---- Avatar ----
-const uploadingAvatar = ref(false);
-const onAvatarChange = async (e) => {
-  const file = e.target.files?.[0];
-  e.target.value = "";
+// ---- Photo ----
+const uploadingPhoto = ref(false);
+const photoBroken = ref(false);
+watch(() => user.value.image, () => (photoBroken.value = false));
+
+const changePhoto = async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = "";
   if (!file) return;
   if (!file.type.startsWith("image/")) return toast.error("Please choose an image");
-  if (file.size > 2 * 1024 * 1024) return toast.error("Photo must be smaller than 2MB");
-  uploadingAvatar.value = true;
+  if (file.size > MAX_PHOTO_SIZE) return toast.error("The photo must be smaller than 2 MB");
+  uploadingPhoto.value = true;
   try {
-    const fd = new FormData();
-    fd.append("image", file);
-    await userApi.uploadAvatar(userId.value, fd);
-    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.PROFILE });
+    const data = new FormData();
+    data.append("image", file);
+    await userApi.uploadAvatar(userId.value, data);
+    await reloadProfile();
     toast.success("Photo updated");
   } catch (err) {
-    toast.error(err?.response?.data?.message || "Couldn't update your photo");
+    toast.error(err?.response?.data?.message || "Your photo could not be updated");
   } finally {
-    uploadingAvatar.value = false;
+    uploadingPhoto.value = false;
   }
 };
 
-// ---- Change password ----
-const pw = reactive({ current: "", next: "", confirm: "" });
-const showPw = ref(false);
-const pwError = ref("");
+// ---- Password ----
+const password = reactive({ current: "", next: "", confirm: "" });
+const showPasswords = ref(false);
+const passwordError = ref("");
+const passwordRules = computed(() => [
+  { text: `At least ${MIN_PASSWORD_LENGTH} characters`, ok: password.next.length >= MIN_PASSWORD_LENGTH },
+  { text: "Different from the current one", ok: Boolean(password.next && password.current) && password.next !== password.current },
+  { text: "Both new passwords match", ok: Boolean(password.next) && password.next === password.confirm },
+]);
 
-const passwordMutation = useMutation({
-  mutationFn: () => authApi.changePassword({ current_password: pw.current, password: pw.next }),
+const { mutate: updatePassword, isPending: savingPassword } = useMutation({
+  mutationFn: () => authApi.changePassword({ current_password: password.current, password: password.next }),
   onSuccess: () => {
-    pw.current = pw.next = pw.confirm = "";
+    Object.assign(password, { current: "", next: "", confirm: "" });
+    showPasswords.value = false;
     toast.success("Password updated");
   },
   onError: (err) => {
-    pwError.value = err?.response?.data?.message || "Couldn't update your password";
+    passwordError.value = err?.response?.data?.message || "Your password could not be updated";
   },
 });
 
-const changePassword = () => {
-  if (!pw.current) return (pwError.value = "Enter your current password");
-  if (pw.next.length < 6) return (pwError.value = "New password must be at least 6 characters");
-  if (pw.next !== pw.confirm) return (pwError.value = "New passwords don't match");
-  if (pw.next === pw.current) return (pwError.value = "Choose a different password");
-  passwordMutation.mutate();
+const savePassword = () => {
+  if (!password.current) return (passwordError.value = "Enter your current password");
+  if (password.next.length < MIN_PASSWORD_LENGTH) {
+    return (passwordError.value = `The new password needs at least ${MIN_PASSWORD_LENGTH} characters`);
+  }
+  if (password.next === password.current) return (passwordError.value = "Choose a different password");
+  if (password.next !== password.confirm) return (passwordError.value = "The new passwords don't match");
+  updatePassword();
 };
 
-// ---- Logout ----
-const showLogout = ref(false);
-const logoutButton = () => {
+// ---- Log out ----
+const confirmLogout = ref(false);
+const logout = () => {
+  confirmLogout.value = false;
   authStore.logout();
-  router.push(isAdminProfile.value ? "/admin/login" : "/login");
+  router.push("/admin/login");
 };
-
-const goBack = () => router.back();
 </script>
-
-<style scoped>
-.glass-card {
-  border: 1.5px solid #fff;
-  background: rgba(255, 255, 255, 0.45);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-}
-.field-label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #334155;
-}
-.field {
-  width: 100%;
-  border-radius: 16px;
-  border: 1.5px solid rgba(15, 23, 42, 0.1);
-  background: #fff;
-  padding: 12px 16px;
-  font-size: 15px;
-  color: #0f172a;
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.field:focus {
-  border-color: #eab308;
-  box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.2);
-}
-.field-error {
-  border-color: #fca5a5;
-}
-.btn-primary {
-  border-radius: 9999px;
-  background: linear-gradient(180deg, #fcd34d 0%, #eab308 100%);
-  padding: 10px 22px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #111827;
-  transition: filter 0.15s ease, opacity 0.15s ease;
-}
-.btn-primary:hover:not(:disabled) {
-  filter: brightness(1.04);
-}
-.btn-primary:disabled,
-.btn-dark:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-.btn-dark {
-  border-radius: 9999px;
-  background: #111827;
-  padding: 10px 22px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #fff;
-}
-.btn-dark:hover:not(:disabled) {
-  background: #000;
-}
-.quick-link {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 20px;
-  transition: background-color 0.15s ease;
-}
-.quick-link + .quick-link {
-  border-top: 1px solid rgba(255, 255, 255, 0.9);
-}
-.quick-link:hover {
-  background: rgba(255, 255, 255, 0.5);
-}
-</style>

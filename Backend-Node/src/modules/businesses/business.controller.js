@@ -8,6 +8,33 @@ const User = require('../users/user.model');
 const { successResponse } = require('../../utils/api-response');
 const { getPaginationParams, paginateResponse } = require('../../utils/pagination');
 const { withProductFilters, pageParams, pageMeta, cleanTypes } = require('../../utils/product-pages');
+const { VISIBLE, isAdmin, canSeeInactive } = require('./business-visibility');
+
+const NOT_AVAILABLE = { message: 'This shop is not available right now' };
+const { closedShopInfo } = require('./shop-hours');
+
+/**
+ * GET /business/closed-check?ids=a,b → { shops: [...] } — which of these shops
+ * can't take an order now (same rule as placing an order). Used by the cart
+ * and checkout to warn early.
+ */
+async function closedCheck(req, res, next) {
+  try {
+    const ids = String(req.query.ids || '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => mongoose.isValidObjectId(id))
+      .slice(0, 50);
+    if (!ids.length) return successResponse(res, { shops: [] }, 'Closed shops');
+    const businesses = await Business.find({ _id: { $in: ids } })
+      .select('name status is_closed opening_time closing_time')
+      .lean();
+    const shops = businesses.map((b) => closedShopInfo(b)).filter(Boolean);
+    successResponse(res, { shops }, 'Closed shops');
+  } catch (error) {
+    next(error);
+  }
+}
 
 async function index(req, res, next) {
   try {
@@ -28,8 +55,11 @@ async function index(req, res, next) {
       match = { type: req.query.type };
     }
 
+    // Inactive shops are hidden from customers; the admin panel asks for them.
+    const showInactive = req.query.include_inactive === 'true' && isAdmin(req.user);
     const businesses = await Business.aggregate([
       ...(match ? [{ $match: match }] : []),
+      ...(showInactive ? [] : [{ $match: VISIBLE }]),
       {
         $lookup: {
           from: 'reviews',
@@ -88,6 +118,9 @@ async function show(req, res, next) {
   try {
     const business = await Business.findById(req.params.id);
     if (!business) return res.status(404).json({ message: 'Business not found' });
+    if (business.status === 'inactive' && !canSeeInactive(req.user, business._id)) {
+      return res.status(404).json(NOT_AVAILABLE);
+    }
     // ?products=0 → shop info only (the app loads products page by page from
     // /business/:id/catalog). Without it the full list is returned, as before.
     const products = req.query.products === '0'
@@ -115,6 +148,10 @@ async function catalog(req, res, next) {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(422).json({ message: 'Invalid shop id' });
+    }
+    const shop = await Business.findById(req.params.id).select('status').lean();
+    if (shop?.status === 'inactive' && !canSeeInactive(req.user, shop._id)) {
+      return res.status(404).json(NOT_AVAILABLE);
     }
     const base = { business_id: req.params.id, is_active: true, deleted_at: null, type: { $ne: 'easy_buy' } };
     const filter = withProductFilters(base, req.query);
@@ -149,6 +186,12 @@ async function update(req, res, next) {
       business.type = String(req.body.type).trim();
     }
 
+    if (req.body.status !== undefined) {
+      if (!['active', 'inactive'].includes(req.body.status)) {
+        return res.status(422).json({ message: 'Status must be active or inactive' });
+      }
+      business.status = req.body.status;
+    }
     if (req.body.image && typeof req.body.image === 'string') business.image = req.body.image;
     if (req.body.parent_id && req.body.parent_id !== '') business.parent_id = req.body.parent_id;
     else if (req.body.parent_id === '' || req.body.parent_id === null) business.parent_id = null;
@@ -166,6 +209,26 @@ async function showOwn(req, res, next) {
     const business = await Business.findById(req.user.business_id);
     if (!business) return res.status(404).json({ message: 'Provider business not found' });
     successResponse(res, business, 'Provider business retrieved successfully');
+  } catch (error) {
+    next(error);
+  }
+}
+
+/** PUT /restaurantAdmin/business/closed { is_closed }: close or reopen the shop right now. */
+async function setOwnClosed(req, res, next) {
+  try {
+    if (typeof req.body?.is_closed !== 'boolean') {
+      return res.status(422).json({ message: 'is_closed must be true or false' });
+    }
+    if (!req.user.business_id)
+      return res.status(404).json({ message: 'Provider business not found' });
+    const business = await Business.findByIdAndUpdate(
+      req.user.business_id,
+      { is_closed: req.body.is_closed, closed_at: req.body.is_closed ? new Date() : null },
+      { returnDocument: 'after' }
+    );
+    if (!business) return res.status(404).json({ message: 'Provider business not found' });
+    successResponse(res, business, business.is_closed ? 'Shop closed' : 'Shop open again');
   } catch (error) {
     next(error);
   }
@@ -266,7 +329,9 @@ async function destroy(req, res, next) {
 
 async function getChildBusiness(req, res, next) {
   try {
-    const businesses = await Business.find({ parent_id: req.params.businessId });
+    const filter = { parent_id: req.params.businessId };
+    if (!canSeeInactive(req.user, req.params.businessId)) Object.assign(filter, VISIBLE);
+    const businesses = await Business.find(filter);
     successResponse(res, businesses, 'Sub-businesses retrieved successfully');
   } catch (error) {
     next(error);
@@ -299,12 +364,14 @@ async function getNumber(req, res, next) {
 
 module.exports = {
   index,
+  closedCheck,
   store,
   show,
   catalog,
   update,
   showOwn,
   updateOwn,
+  setOwnClosed,
   destroy,
   getChildBusiness,
   getBusinessStats,

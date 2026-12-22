@@ -7,6 +7,10 @@ const businessSchema = new mongoose.Schema({
   image: { type: String },
   opening_time: { type: String },
   closing_time: { type: String },
+  // "Close now" switch from the shop panel: closed whatever the opening hours say,
+  // until the shop opens it again (holiday, sudden closure).
+  is_closed: { type: Boolean, default: false },
+  closed_at: { type: Date, default: null },
   discount: { type: Number, default: 0 },
   minimum_order: { type: Number, default: 0 },
   delivery_fee: { type: Number, default: 0 },

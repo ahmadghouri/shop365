@@ -50,7 +50,7 @@
         :key="product.id"
         :class="[
           'bg-slate-100 rounded flex flex-col items-center py-4 cursor-pointer transition-opacity duration-300',
-          !isOpen(product.business.opening_time, product.business.closing_time)
+          !isOpen(product.business.opening_time, product.business.closing_time, product.business.is_closed)
             ? 'opacity-50 pointer-events-none'
             : '',
         ]"
@@ -70,6 +70,9 @@
         >
           {{ product.title }}
         </h1>
+        <p v-if="isSoldOut(product)" class="text-xs font-semibold text-slate-500">
+          Out of stock
+        </p>
         <div class="flex w-full justify-between items-center px-4 mt-2">
           <div class="flex items-center space-x-1">
             <img src="/shop_icon.png" alt="" class="w-3 h-3" />
@@ -90,6 +93,7 @@ import { useQuery } from "@tanstack/vue-query";
 import moment from "moment-timezone";
 import { productApi } from "@/api/modules/product.api";
 import { useRoute, useRouter } from "vue-router";
+import { isSoldOut } from "@/lib/stock";
 
 // prefilled from the home hero search (?q=...)
 const searchQuery = ref(String(useRoute().query.q || ""));
@@ -107,12 +111,14 @@ const fetchProducts = () => {}; // kept for template @submit compatibility
 const filteredProducts = computed(() =>
   (products.value || []).filter(
     (product) =>
-      isOpen(product.business?.opening_time, product.business?.closing_time) &&
+      isOpen(product.business?.opening_time, product.business?.closing_time, product.business?.is_closed) &&
       product.title.toLowerCase().includes(searchQuery.value.toLowerCase())
   )
 );
 
-const isOpen = (openingTime, closingTime) => {
+/** `closedNow`: the shop pressed "Close shop now", whatever its hours say. */
+const isOpen = (openingTime, closingTime, closedNow = false) => {
+  if (closedNow) return false;
   if (!openingTime || !closingTime) return true;
 
   const timezone = "Asia/Karachi";
@@ -134,7 +140,7 @@ const handleSearch = () => {
 };
 
 const handleProductClick = (product) => {
-  if (isOpen(product.business.opening_time, product.business.closing_time)) {
+  if (isOpen(product.business.opening_time, product.business.closing_time, product.business.is_closed)) {
     goToProductDetail(product.id);
   }
 };

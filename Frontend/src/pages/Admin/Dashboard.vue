@@ -90,7 +90,8 @@
           query: { title: restaurant.name },
         }"
       >
-        <Card class="group h-full overflow-hidden transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 cursor-pointer">
+        <Card class="group h-full overflow-hidden transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 cursor-pointer"
+          :class="restaurant.status === 'inactive' ? 'border-dashed bg-muted/30' : ''">
           <div class="relative flex h-40 items-center justify-center bg-muted/50 p-3">
             <img
               v-if="restaurant.image_url"
@@ -105,6 +106,10 @@
               class="absolute top-2 left-2 text-[11px]"
             >
               {{ restaurant.discount }}% OFF
+            </Badge>
+            <Badge v-if="restaurant.status === 'inactive'" variant="outline"
+              class="absolute top-2 right-2 border-slate-300 bg-white text-[11px] text-slate-700">
+              <EyeOff class="mr-1 h-3 w-3" /> Inactive
             </Badge>
           </div>
           <CardHeader class="pb-3">
@@ -122,7 +127,7 @@
               </div>
             </div>
           </CardHeader>
-          <CardFooter class="flex gap-2">
+          <CardFooter class="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -133,6 +138,15 @@
               Edit
             </Button>
             <Button
+              variant="outline"
+              size="sm"
+              class="flex-1"
+              @click.prevent="openPosConnection(restaurant)"
+            >
+              <MonitorSmartphone class="w-4 h-4 mr-1" />
+              POS
+            </Button>
+            <Button
               variant="destructive"
               size="sm"
               class="flex-1"
@@ -140,6 +154,29 @@
             >
               <Trash2 class="w-4 h-4 mr-1" />
               Delete
+            </Button>
+            <Button
+              v-if="restaurant.status === 'inactive'"
+              size="sm"
+              class="w-full"
+              title="Show this shop to customers again"
+              :disabled="statusSaving === businessId(restaurant)"
+              @click.prevent.stop="setStatus(restaurant, 'active')"
+            >
+              <Eye class="w-4 h-4 mr-1" />
+              Activate
+            </Button>
+            <Button
+              v-else
+              variant="outline"
+              size="sm"
+              class="w-full text-muted-foreground"
+              title="Hide this shop from customers"
+              :disabled="statusSaving === businessId(restaurant)"
+              @click.prevent.stop="toDeactivate = restaurant"
+            >
+              <EyeOff class="w-4 h-4 mr-1" />
+              Deactivate
             </Button>
           </CardFooter>
         </Card>
@@ -170,6 +207,27 @@
         />
       </DialogContent>
     </Dialog>
+
+    <PosConnectionDialog
+      v-model:open="showPosConnection"
+      :business-id="posBusiness ? String(posBusiness.id || posBusiness._id) : ''"
+      :business-name="posBusiness?.name || ''"
+    />
+
+    <AlertDialog :open="!!toDeactivate" @update:open="(open) => !open && (toDeactivate = null)">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Deactivate {{ toDeactivate?.name }}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Customers will no longer see this shop or its products in the app and on the website. Nothing is deleted, and you can activate it again at any time.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <Button variant="destructive" :disabled="!!statusSaving" @click="setStatus(toDeactivate, 'inactive')">Deactivate</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
 
     <AlertDialog v-model:open="showDeleteConfirm">
       <AlertDialogContent>
@@ -203,7 +261,12 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from "@/components/ui/alert-dialog";
-import { Plus, Pencil, Trash2, Store, Percent, LayoutGrid, Star, Search } from "lucide-vue-next";
+import { Plus, Pencil, Trash2, Store, Percent, LayoutGrid, Star, Search, MonitorSmartphone, Eye, EyeOff } from "lucide-vue-next";
+import { toast } from "vue3-toastify";
+import { businessApi } from "@/api/modules/business.api";
+import { queryClient } from "@/api/queries/query-client";
+import { QUERY_KEYS } from "@/api/queries/query-keys";
+import PosConnectionDialog from "@/components/PosConnectionDialog.vue";
 
 const businessStore = useBusinessStore();
 const showForm = ref(false);
@@ -251,6 +314,13 @@ const handleEditDialogChange = (open) => {
   if (!open) selectedRestaurant.value = null;
 };
 
+const showPosConnection = ref(false);
+const posBusiness = ref(null);
+const openPosConnection = (restaurant) => {
+  posBusiness.value = restaurant;
+  showPosConnection.value = true;
+};
+
 const showDeleteConfirmation = (id) => {
   restaurantToDeleteId.value = id;
   showDeleteConfirm.value = true;
@@ -261,6 +331,26 @@ const confirmDelete = async () => {
     await businessStore.deleteBusiness(restaurantToDeleteId.value);
     showDeleteConfirm.value = false;
     restaurantToDeleteId.value = null;
+  }
+};
+
+// ---- Active / inactive: inactive shops are hidden from customers ----
+const businessId = (b) => String(b?.id || b?._id || "");
+const toDeactivate = ref(null);
+const statusSaving = ref("");
+const setStatus = async (restaurant, status) => {
+  if (!restaurant) return;
+  statusSaving.value = businessId(restaurant);
+  try {
+    await businessApi.update(businessId(restaurant), { status });
+    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.BUSINESSES });
+    await businessStore.getBusinesses();
+    toDeactivate.value = null;
+    toast.success(status === "inactive" ? `${restaurant.name} is hidden from customers` : `${restaurant.name} is visible to customers again`);
+  } catch (error) {
+    toast.error(error?.response?.data?.message || "Could not change the shop status");
+  } finally {
+    statusSaving.value = "";
   }
 };
 

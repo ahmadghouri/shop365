@@ -6,6 +6,7 @@ import { AppBackground } from '@/components/AppBackground';
 import { LocationAddressManager } from '@/components/LocationAddressManager';
 import { CartItem, type CartItemType } from '@/components/cart/CartItem';
 import { CartCheckoutBar } from '@/components/cart/CartCheckoutBar';
+import { ShopClosedModal, fetchClosedShops, type ClosedShop } from '@/components/checkout/ShopClosedModal';
 import {
     getMonthlyProductImage,
     updateMonthlyGroceryAddress,
@@ -31,6 +32,8 @@ function itemPrice(item: MonthlyGroceryItem) {
 }
 
 export function MonthlyPackageCartPage({ card, onBack, onCheckout }: MonthlyPackageCartPageProps) {
+    const [checkingShops, setCheckingShops] = useState(false);
+    const [closedShops, setClosedShops] = useState<ClosedShop[] | null>(null);
     const insets = useSafeAreaInsets();
     const linkedAddress = typeof card.address_id === 'object' && card.address_id ? card.address_id : null;
     const linkedAddressId = linkedAddress?._id || (typeof card.address_id === 'string' ? card.address_id : null);
@@ -179,7 +182,17 @@ export function MonthlyPackageCartPage({ card, onBack, onCheckout }: MonthlyPack
                 {/* ── Checkout bar (same as My Cart) ── */}
                 <CartCheckoutBar
                     total={total}
-                    onCheckout={onCheckout}
+                    loading={checkingShops}
+                    onCheckout={async () => {
+                        // A package is ordered as a whole: any closed shop stops it.
+                        setCheckingShops(true);
+                        const closed = await fetchClosedShops(
+                            card.items.map((i) => String(i.product_id?.business_id?._id ?? '')),
+                        );
+                        setCheckingShops(false);
+                        if (closed.length) setClosedShops(closed);
+                        else onCheckout();
+                    }}
                 />
             </SafeAreaView>
 
@@ -224,6 +237,7 @@ export function MonthlyPackageCartPage({ card, onBack, onCheckout }: MonthlyPack
                     </Pressable>
                 </Pressable>
             </Modal>
+            <ShopClosedModal shops={closedShops} when="checkout" onClose={() => setClosedShops(null)} />
         </AppBackground>
     );
 }

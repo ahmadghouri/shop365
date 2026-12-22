@@ -25,6 +25,7 @@ import { useKeyboardAwareScroll } from '@/lib/useKeyboardAwareScroll';
 import { useAddresses } from '@/api/addresses/useAddressQueries';
 import type { Address } from '@/api/addresses/address.service';
 import { useMonthlyGrocerySummary } from '@/api/monthly-grocery/useMonthlyGroceryQueries';
+import { ShopClosedModal, closedShopsFromError, fetchClosedShops, type ClosedShop } from '@/components/checkout/ShopClosedModal';
 import {
     getMonthlyProductImage,
     placeMonthlyPackageOrder,
@@ -56,6 +57,7 @@ export function MonthlyPackageCheckoutPage({ card, onBack, onViewOrders, onDone 
     const { keyboard, scrollProps } = useKeyboardAwareScroll();
     const [placing, setPlacing] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
+    const [closedShops, setClosedShops] = useState<ClosedShop[] | null>(null);
     const [showAddAddress, setShowAddAddress] = useState(false);
 
     // Pick the package's saved address, else the active one, else the first.
@@ -77,6 +79,23 @@ export function MonthlyPackageCheckoutPage({ card, onBack, onViewOrders, onDone 
         minimumOrder: v.minimum_order,
     }));
     const subtotal = summary?.subtotal ?? 0;
+
+    // Warn as soon as the page opens if a shop in this package is closed.
+    const [closedWhen, setClosedWhen] = useState<'order' | 'checkout'>('order');
+    const vendorIdsKey = vendors.map((v) => v.id).sort().join(',');
+    useEffect(() => {
+        if (!vendorIdsKey) return;
+        let active = true;
+        fetchClosedShops(vendorIdsKey.split(',')).then((closed) => {
+            if (active && closed.length) {
+                setClosedWhen('checkout');
+                setClosedShops(closed);
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [vendorIdsKey]);
     const delivery = summary?.delivery ?? 0;
     const voucher = useCheckoutVoucher(vendors);
     const total = (summary?.total ?? subtotal + delivery) - voucher.discount;
@@ -101,6 +120,12 @@ export function MonthlyPackageCheckoutPage({ card, onBack, onViewOrders, onDone 
         } catch (err: any) {
             // The voucher may have expired or been used meanwhile: show the current list.
             if (voucher.code) voucher.refresh();
+            const closed = closedShopsFromError(err);
+            if (closed) {
+                setClosedWhen('order');
+                setClosedShops(closed);
+                return;
+            }
             Alert.alert('Could not place order', err?.response?.data?.message || err?.message || 'Please try again.');
         } finally {
             setPlacing(false);
@@ -138,6 +163,8 @@ export function MonthlyPackageCheckoutPage({ card, onBack, onViewOrders, onDone 
 
                 <PlaceOrderBar total={total} enabled={canPlace} placing={placing} onPress={handlePlaceOrder} />
             </SafeAreaView>
+
+            <ShopClosedModal shops={closedShops} when={closedWhen} onClose={() => setClosedShops(null)} />
 
             <OrderSuccessModal
                 visible={showSuccess}
